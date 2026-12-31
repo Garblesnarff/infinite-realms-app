@@ -248,10 +248,10 @@ describe('run D5 round 2: the narrated kill and the end arrive together (#2563)'
     `</turn_order>\n` +
     `<immutable_game_state>{"isInCombat":true,"encounterId":"${encounterId}"}</immutable_game_state>`;
 
-  const d5Enforce = (text: string, encounterId: string) =>
+  const d5Enforce = (text: string, encounterId: string, message = '') =>
     enforceCombatTransitionContract({
       result: { text, provider: 'openrouter' },
-      prompt: d5Prompt(encounterId),
+      prompt: d5Prompt(encounterId) + message,
       maxTokens: 4000,
       temperature: 0.9,
       provider: 'openrouter',
@@ -282,6 +282,29 @@ describe('run D5 round 2: the narrated kill and the end arrive together (#2563)'
       ],
       ...overrides,
     });
+
+  test('#2236: a true sentence about the dead twin stays and costs no second model call', async () => {
+    const text = 'Light-Eater Swarm 2 is dead, and Light-Eater Swarm 1 is still on its feet.';
+    const result = await d5Enforce(dmResponse({ text }), 'enc-2236-twin');
+    expect(generate).not.toHaveBeenCalled();
+    expect((JSON.parse(result.text) as DMResponse).text).toBe(text);
+  });
+
+  test('#2236: a kill in the results of this turn is true, also with an old turn order', async () => {
+    const text = 'Light-Eater Swarm 1 is dead.';
+    // The shape of `dmFacingResolvedActions` in the telling's message.
+    const results = (targetIsDead: boolean): string =>
+      `<player_input>\n${JSON.stringify({
+        authoritativeCombatResults: [
+          { engineResult: { targetName: 'Light-Eater Swarm 1', targetNewHp: 0, targetIsDead } },
+        ],
+      })}\n</player_input>`;
+    const told = await d5Enforce(dmResponse({ text }), 'enc-2236-died', results(true));
+    expect(generate).not.toHaveBeenCalled();
+    expect((JSON.parse(told.text) as DMResponse).text).toBe(text);
+    await d5Enforce(dmResponse({ text }), 'enc-2236-lives', results(false));
+    expect(generate).toHaveBeenCalledTimes(1);
+  });
 
   test('the D5 envelope defers the end and the kill narration spends the corrective reprompt', async () => {
     generate.mockImplementation(async () => ({
@@ -330,9 +353,7 @@ describe('run D5 round 2: the narrated kill and the end arrive together (#2563)'
       text: 'The obsidian walls echo with the swarm\u2019s shrieking.',
       combat_transition: 'none',
       combat_actions: [],
-      narration_segments: [
-        { type: 'dm', text: D5_KILL, character: null, voice_category: null },
-      ],
+      narration_segments: [{ type: 'dm', text: D5_KILL, character: null, voice_category: null }],
     });
     const result = await d5Enforce(envelope, 'enc-d5-segments');
     const parsed = JSON.parse(result.text) as DMResponse;

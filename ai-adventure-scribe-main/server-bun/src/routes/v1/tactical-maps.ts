@@ -9,6 +9,7 @@ import { logger } from '../../lib/logger.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { planRateLimit } from '../../middleware/rate-limit.js';
 import {
+  cancelAoECast,
   proposeAoECast,
   resolveAoECast,
   type AoECastDelta,
@@ -254,6 +255,10 @@ export function createTacticalMapRoutes({
             return { delta, result: engineResult };
           };
           try {
+            if (body.phase === 'cancel') {
+              cancelAoECast(params.id);
+              return { cancelled: true };
+            }
             if (body.phase === 'resolve') return await resolved();
             const proposal = await proposeAoECast(params.id, request, user.userId);
             if (proposal.autoConfirm) return await resolved();
@@ -293,7 +298,7 @@ export function createTacticalMapRoutes({
         },
         {
           body: t.Object({
-            phase: t.Union([t.Literal('propose'), t.Literal('resolve')]),
+            phase: t.Union([t.Literal('propose'), t.Literal('resolve'), t.Literal('cancel')]),
             actorId: t.String(),
             spellId: t.String(),
             origin: t.Object({ x: t.Number(), y: t.Number() }),
@@ -415,8 +420,8 @@ export function createTacticalMapRoutes({
             async (refusal) => {
               // #841: the correction is a paid model call. It runs only when
               // the refused action came from a DM reply this session owns
-              // and the caller's llm_system quota is not exhausted; the
-              // charge lands after a usable correction (#196). A denied gate
+              // and the caller's llm_system quota is not exhausted; it is
+              // counted before the call, once for each reply. A denied gate
               // degrades the refusal with no provider call.
               const corrective = await prepareCorrectiveCall({
                 usageService,
@@ -430,8 +435,7 @@ export function createTacticalMapRoutes({
               const prompt = `You are correcting one rejected tactical map action. Return a complete DM structured response with ONLY one legal replacement in map_actions and all other arrays empty. Do not write prose. If the rejection lists current entities, copy one of those entityId values verbatim.\n\n<rejection>${JSON.stringify(refusal)}</rejection>`;
               // The provider may fail (timeout, network): that is a refused
               // correction, not a 500 — the engine already logged the dropped
-              // action, and a charge only ever follows a usable correction
-              // (#196).
+              // action.
               let response: Awaited<ReturnType<typeof LLMProviderService.generate>>;
               try {
                 response = await LLMProviderService.generate({
@@ -444,18 +448,18 @@ export function createTacticalMapRoutes({
                 return null;
               }
               if (response.error) return null;
+              await corrective.recordUsage({
+                provider: response.provider,
+                model: response.model,
+                inputTokens: response.usage?.inputTokens,
+                outputTokens: response.usage?.outputTokens,
+                cachedInputTokens: response.usage?.cachedInputTokens,
+                cacheWriteTokens: response.usage?.cacheWriteTokens,
+              });
               try {
                 const correction = parseDmResponse(JSON.parse(response.text));
                 if (!correction.success) return null;
-                const action = correction.data.map_actions[0] ?? null;
-                if (!action) return null;
-                await corrective.recordUsage({
-                  provider: response.provider,
-                  model: response.model,
-                  inputTokens: response.usage?.inputTokens,
-                  outputTokens: response.usage?.outputTokens,
-                });
-                return action;
+                return correction.data.map_actions[0] ?? null;
               } catch {
                 return null;
               }

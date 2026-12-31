@@ -47,6 +47,7 @@ export const LeftRailLive: React.FC<{
           characterId={character?.id}
           preferredPortrait={character?.image_url}
           onOpenSheet={onOpenSheet}
+          canLevelUp={vm.canLevelUp}
         />
       </div>
     </>

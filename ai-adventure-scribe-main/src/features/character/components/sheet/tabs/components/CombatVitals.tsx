@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import React from 'react';
 
+import { racialTraitsOf } from '../../../../../../../shared/racial-traits';
 import { SheetRestControls } from '../../sections/class-feature-tracker/SheetRestControls';
 
 import type { CombatState } from '@/features/character/hooks/use-combat-state';
@@ -78,6 +79,14 @@ const CombatVitals: React.FC<CombatVitalsProps> = ({
   const isUnconscious = hasStoredHp && combatState.currentHp <= 0;
   const isDead = combatState.deathSaves.failures >= 3;
   const isStabilized = combatState.deathSaves.successes >= 3;
+  // #2327: what the hero resists by race stands beside what the sheet itself lists.
+  const racial = racialTraitsOf(character.race?.name, character.subrace?.name);
+  const withRacial = (own: string[] | undefined, defenses: typeof racial.resistances): string[] => [
+    ...new Set([...(own ?? []), ...defenses.map((defense) => defense.damageType)]),
+  ];
+  const resistances = withRacial(character.damageResistances, racial.resistances);
+  const immunities = withRacial(character.damageImmunities, racial.immunities);
+  const noAncestor = racial.race === 'Dragonborn' && !racial.ancestor;
 
   return (
     <Card>
@@ -167,14 +176,21 @@ const CombatVitals: React.FC<CombatVitalsProps> = ({
         )}
 
         {/* Damage Resistances, Immunities, and Vulnerabilities */}
-        {((character.damageResistances?.length ?? 0) > 0 ||
-          (character.damageImmunities?.length ?? 0) > 0 ||
+        {(resistances.length > 0 ||
+          immunities.length > 0 ||
+          noAncestor ||
           (character.damageVulnerabilities?.length ?? 0) > 0) && (
           <div className="border-t pt-3">
             <h4 className="text-sm font-medium mb-2">Damage Characteristics</h4>
 
+            {noAncestor && (
+              <p className="text-xs text-muted-foreground mb-2">
+                No dragon ancestor is saved for this hero, so no kind of damage is halved.
+              </p>
+            )}
+
             {/* Resistances */}
-            {(character.damageResistances?.length ?? 0) > 0 && (
+            {resistances.length > 0 && (
               <div className="flex items-start gap-2 mb-2">
                 <ShieldCheck
                   className="w-4 h-4 text-green-600 mt-0.5 flex-shrink-0"
@@ -183,7 +199,7 @@ const CombatVitals: React.FC<CombatVitalsProps> = ({
                 <div>
                   <span className="text-xs text-muted-foreground">Resistances:</span>
                   <div className="flex flex-wrap gap-1 mt-1">
-                    {(character.damageResistances ?? []).map((resistance, index) => (
+                    {resistances.map((resistance, index) => (
                       <Badge key={index} variant="secondary" className="text-xs py-0.5">
                         {resistance.charAt(0).toUpperCase() + resistance.slice(1)}
                       </Badge>
@@ -194,13 +210,13 @@ const CombatVitals: React.FC<CombatVitalsProps> = ({
             )}
 
             {/* Immunities */}
-            {(character.damageImmunities?.length ?? 0) > 0 && (
+            {immunities.length > 0 && (
               <div className="flex items-start gap-2 mb-2">
                 <Shield className="w-4 h-4 text-blue-600 mt-0.5 flex-shrink-0" aria-hidden="true" />
                 <div>
                   <span className="text-xs text-muted-foreground">Immunities:</span>
                   <div className="flex flex-wrap gap-1 mt-1">
-                    {(character.damageImmunities ?? []).map((immunity, index) => (
+                    {immunities.map((immunity, index) => (
                       <Badge key={index} variant="default" className="text-xs py-0.5">
                         {immunity.charAt(0).toUpperCase() + immunity.slice(1)}
                       </Badge>

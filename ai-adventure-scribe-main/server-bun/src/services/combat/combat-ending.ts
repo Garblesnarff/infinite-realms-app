@@ -385,6 +385,7 @@ export async function concludeEncounter(
   // hero's run continues in this session. The completion, the load gate and the message
   // refusal all read the same single truth: `vital_state === 'dead'`.
   let ammunitionRows: Awaited<ReturnType<typeof recoverAmmunition>> = [];
+  let heroDied = false;
   const concluded = await db.transaction(async (tx) => {
     const claimed = await CombatEncounterService.endCombat(encounterId, userId, reason, tx);
     if (claimed) ammunitionRows = await recoverAmmunition(tx, encounterId, sessionId, userId);
@@ -400,6 +401,7 @@ export async function concludeEncounter(
             .where(eq(characterStats.characterId, session.characterId))
         : [];
       if (stats?.vitalState === 'dead') {
+        heroDied = true;
         await tx
           .update(gameSessions)
           .set({ status: 'completed', endTime: new Date(), updatedAt: new Date() })
@@ -531,6 +533,11 @@ export async function concludeEncounter(
     trackCombatEvent('abandonment', { encounterId, sessionId, reason });
   }
   await publishCombatState(encounterId, userId, 'combat_ended');
+  // #2373: the story is over with the hero.
+  if (heroDied) {
+    const { startFinishedStoryChronicle } = await import('../session-chronicle.js');
+    startFinishedStoryChronicle({ sessionId, userId });
+  }
   // #1356: a flee ending a fight hits the hero with the parting opportunity attack, but
   // publishCombatState only emits combat_state_updated, so the in-session header/sheet keeps
   // pre-flee HP. Re-emit the character update with the post-hit HP; never fail conclusion.

@@ -10,6 +10,7 @@ import {
   describeDeathSave,
   describeDeathSaveRollLine,
 } from '../../../../shared/death-save-lines.js';
+import { LUCKY_WORDS } from '../../../../shared/lucky.js';
 import { HPMechanics } from '../combat/hp-mechanics.js';
 
 import type { VitalState } from '../../../../db/schema/index';
@@ -44,8 +45,10 @@ export function resolveDeathSave(input: {
   name: string;
   natural: number;
   d4?: number;
+  /** The natural 1 of a Halfling was rolled again (#2327). */
+  lucky?: boolean;
 }): DeathSaveResolution {
-  const result = HPMechanics.resolveDeathSave(
+  const resolved = HPMechanics.resolveDeathSave(
     input.vitals.characterId,
     {
       currentHp: input.vitals.currentHitPoints,
@@ -57,6 +60,7 @@ export function resolveDeathSave(input: {
     },
     input.natural,
   );
+  const result = { ...resolved, ...(input.lucky ? { lucky: true } : {}) };
 
   let vitalState: VitalState;
   let newCurrentHp = result.newCurrentHp;
@@ -77,7 +81,9 @@ export function resolveDeathSave(input: {
     vitalState = 'standing';
     newCurrentHp = 1;
     hours = input.d4 ?? 0;
-    lines.push(describeOutOfCombatWake(input.name, input.natural, hours));
+    lines.push(
+      `${describeOutOfCombatWake(input.name, input.natural, hours)}${input.lucky ? ` ${LUCKY_WORDS}.` : ''}`,
+    );
   } else {
     vitalState = 'dying';
     newCurrentHp = 0;

@@ -79,6 +79,7 @@ export function useTacticalMap(sessionId: string) {
               slotLevel: number | null;
               geometry: AoETemplate['geometry'];
             }
+          | { type: 'aoe_cancelled' }
           | {
               type: 'aoe_cast';
               state: 'player-confirmed' | 'hostile-telegraph';
@@ -93,6 +94,7 @@ export function useTacticalMap(sessionId: string) {
         setQueuedDeltas((current) => [...current, ...detail.actions]);
       else if (detail.type === 'tactical_degraded') setDegradeLine(detail.text);
       else if (detail.type === 'aoe_preview') setAoeTemplate(detail);
+      else if (detail.type === 'aoe_cancelled') setAoeTemplate(null);
       else if (detail.type === 'aoe_cast') {
         setAoeTemplate({ ...detail, slotLevel: null });
         for (const move of detail.forcedMoves) {

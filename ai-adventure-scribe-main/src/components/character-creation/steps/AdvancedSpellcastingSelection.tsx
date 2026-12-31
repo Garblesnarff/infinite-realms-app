@@ -1,13 +1,15 @@
 import { Sparkles, Crown, Shield } from 'lucide-react';
 import React from 'react';
 
+import { StepNeeds } from '../wizard/step-needs';
+
 import { MetamagicTab } from '@/components/character-creation/steps/advanced-spellcasting/MetamagicTab';
 import { PactMagicTab } from '@/components/character-creation/steps/advanced-spellcasting/PactMagicTab';
 import { PreparationTab } from '@/components/character-creation/steps/advanced-spellcasting/PreparationTab';
 import { RitualTab } from '@/components/character-creation/steps/advanced-spellcasting/RitualTab';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { metamagicOptions } from '@/data/spellcastingFeatures';
 import { useAdvancedSpellcasting } from '@/hooks/useAdvancedSpellcasting';
 import { calculateProficiencyBonus } from '@/utils/character/basic-math';
@@ -124,6 +126,8 @@ const AdvancedSpellcastingSelection: React.FC = () => {
         </CardContent>
       </Card>
 
+      <StepNeeds at="advancedSpells" />
+
       <Tabs
         defaultValue={
           canPrepareSpells
@@ -135,11 +139,27 @@ const AdvancedSpellcastingSelection: React.FC = () => {
                 : 'ritual'
         }
       >
-        <TabsList className="grid w-full grid-cols-4">
-          {canPrepareSpells && <TabsTrigger value="preparation">Spell Preparation</TabsTrigger>}
-          {usesPactMagic && <TabsTrigger value="pact">Pact Magic</TabsTrigger>}
-          {usesMetamagic && <TabsTrigger value="metamagic">Metamagic</TabsTrigger>}
-          {usesRitualCasting && <TabsTrigger value="ritual">Ritual Casting</TabsTrigger>}
+        <TabsList className="flex h-auto w-full flex-wrap">
+          {canPrepareSpells && (
+            <TabsTrigger value="preparation" className="flex-1">
+              Spell Preparation
+            </TabsTrigger>
+          )}
+          {usesPactMagic && (
+            <TabsTrigger value="pact" className="flex-1">
+              Pact Magic
+            </TabsTrigger>
+          )}
+          {usesMetamagic && (
+            <TabsTrigger value="metamagic" className="flex-1">
+              Metamagic
+            </TabsTrigger>
+          )}
+          {usesRitualCasting && (
+            <TabsTrigger value="ritual" className="flex-1">
+              Ritual Casting
+            </TabsTrigger>
+          )}
         </TabsList>
 
         {/* Spell Preparation Tab */}
@@ -176,11 +196,16 @@ const AdvancedSpellcastingSelection: React.FC = () => {
         )}
 
         {/* Ritual Casting Tab */}
-        {usesRitualCasting && (
+        {usesRitualCasting && availableRitualSpells.length > 0 && (
           <RitualTab
             characterClassId={characterClass?.id}
             availableRitualSpells={availableRitualSpells}
           />
+        )}
+        {usesRitualCasting && availableRitualSpells.length === 0 && (
+          <TabsContent value="ritual" className="text-sm text-muted-foreground">
+            None of your spells is a ritual.
+          </TabsContent>
         )}
       </Tabs>
 

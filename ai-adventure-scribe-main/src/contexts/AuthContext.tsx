@@ -7,18 +7,23 @@ import { resetAuthGate, markAuthReady } from '@/lib/auth-gate';
 import logger from '@/lib/logger';
 import {
   clearSessionEnded,
+  endRefreshPause,
   getTokenExpiry,
+  getTokenUserId,
+  isPairReplaced,
   isRefreshInFlight,
   isSessionEnded,
   isRefreshLeaseHeld,
   isTokenExpiringSoon,
   loadCachedSession,
   persistSession,
+  restoreNewerSignIn,
   shouldAdoptSharedSession,
   refreshAccessTokenOnce,
   SESSION_ENDED_EVENT,
   SESSION_ENDED_STORAGE_KEY,
   SESSION_STORAGE_KEY,
+  SIGN_IN_AGAIN_EVENT,
   TokenRefreshTransientError,
   TokenRefreshTransportError,
   type WorkOSSession,
@@ -37,6 +42,8 @@ const TOKEN_REFRESH_RETRY_JITTER_MS = 500;
 /** Transient failures stop here. The next user action starts the sequence again (#33). */
 const TOKEN_REFRESH_RETRY_MAX_ATTEMPTS = 5;
 const TOKEN_OPAQUE_REFRESH_CADENCE_MS = 4 * 60 * 1000;
+/** For whom this tab loaded again (#2313). It stops a second reload when the first did not help. */
+const RELOADED_FOR_KEY = 'aas_reloaded_for_user';
 const REFRESH_SKIP_REPORT_INTERVAL_MS = 10 * 60 * 1000;
 
 type RefreshSkipReason = 'no_refresh_token' | 'no_expiry' | 'not_due' | 'lease_held';
@@ -152,12 +159,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(null);
   }, []);
 
+  // #2313: counts session checks. Only the newest may set the state: a check of the old session that
+  // ends after a new sign-in would show the old person again.
+  const authCheckRef = React.useRef(0);
+  const isCheckRunningRef = React.useRef(false);
+
   // Verify session and load user data
   const refreshAuth = useCallback(async () => {
     // Block all API calls until auth verification completes
     resetAuthGate();
+    // #2313: a page load, a new sign-in or Retry. None of them waits for a pause.
+    endRefreshPause();
     setLoading(true);
     setConnectionError(false);
+
+    authCheckRef.current += 1;
+    const thisCheck = authCheckRef.current;
+    isCheckRunningRef.current = true;
+    const isReplaced = (): boolean => authCheckRef.current !== thisCheck;
 
     // Only a sign-out counts here. Empty storage alone does not: the mount
     // effect can empty it while this check is in flight (see below).
@@ -167,9 +186,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     // #565: a transport failure (network error, timeout) or a 5xx is not an
     // auth verdict — the stored session stays intact so a deploy swap cannot
     // sign the player out. The UI surfaces connectionError with a retry.
-    // Re-persist: the mount effect writes persistSession(null) while this
-    // verification is in flight, so restore the cached pair here.
     const handleTransientFailure = (): void => {
+      if (isReplaced()) return;
       if (isSignedOut()) {
         markAuthReady();
         return;
@@ -178,12 +196,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       // flight. Re-read storage so a transient failure cannot write the pair
       // captured at the start of this attempt back over the newer one.
       const stored = loadCachedSession();
-      if (stored && cachedSession && stored.access_token !== cachedSession.access_token) {
-        setSession(stored);
-      } else {
-        persistSession(cachedSession);
-        setSession(cachedSession);
-      }
+      setSession(stored ?? cachedSession);
       setConnectionError(true);
       setLoading(false);
       markAuthReady(); // Unblock API calls — they fail fast on their own now
@@ -222,6 +235,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
       let activeSession = cachedSession;
       let result = await verifyToken();
+      if (isReplaced()) return;
       if (isSignedOut()) {
         markAuthReady();
         return;
@@ -253,7 +267,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     access_token: newTokens.accessToken,
                     refresh_token: newTokens.refreshToken,
                   };
-            persistSession(activeSession);
+            // #2372: only while the pair that was sent is still the stored one.
+            if (storedSession?.access_token === cachedSession.access_token) {
+              persistSession(activeSession);
+            }
             result = await verifyToken();
           }
         } catch (error) {
@@ -263,6 +280,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           }
           throw error;
         }
+        if (isReplaced()) return;
       }
 
       if (!result.ok) {
@@ -279,8 +297,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         }
 
         // Token invalid and refresh failed/unavailable, clear session
+        // #2372: a newer sign-in in another tab is not refused, so it stays stored.
         clearSessionEnded();
-        persistSession(null);
+        if (!isPairReplaced(activeSession.access_token)) persistSession(null);
         setSession(null);
         setUser(null);
         setSessionEnded(false);
@@ -315,6 +334,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     } catch (error) {
       logger.error('Error verifying session:', { error });
+      if (isReplaced()) return;
       if (isSessionEnded()) {
         endSession();
       } else {
@@ -325,7 +345,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         handleTransientFailure();
       }
     } finally {
-      setLoading(false);
+      if (!isReplaced()) {
+        isCheckRunningRef.current = false;
+        setLoading(false);
+      }
     }
   }, [endSession]);
 
@@ -352,6 +375,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     window.addEventListener(SESSION_ENDED_EVENT, handleSessionEnded);
 
     const handleStorageChange = (event: StorageEvent): void => {
+      if (event.key !== SESSION_STORAGE_KEY && event.key !== SESSION_ENDED_STORAGE_KEY) return;
+      // #2372: an old tab wrote over the newer sign-in of this tab, which is now stored again. Or the
+      // event is older than what is stored now: the event of the newer value brings this tab up to date.
+      if (restoreNewerSignIn()) return;
+      if (window.localStorage.getItem(event.key) !== event.newValue) return;
+
       if (event.key === SESSION_ENDED_STORAGE_KEY && event.newValue) {
         endSession();
         return;
@@ -381,10 +410,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         // refresh token — the writing tab read partial state (fresh tab),
         // and adopting it would spread the drop into this tab's state.
         if (!shouldAdoptSharedSession(sessionRef.current, nextSession)) return;
-        clearSessionEnded();
-        if (nextSession.refresh_token) {
-          window.sessionStorage.setItem('workos_refresh_token', nextSession.refresh_token);
-        }
+        persistSession(nextSession);
         sessionRef.current = nextSession;
         setSessionEnded(false);
         setSession(nextSession);
@@ -401,6 +427,38 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       window.removeEventListener('storage', handleStorageChange);
     };
   }, [clearSignedOutSession, endSession, refreshAuth]);
+
+  // #2313: another person signed in, in another tab. This page has the name, the game and the caches
+  // of the old person, but its requests go out as the new one: load it again. A tab that was frozen
+  // gets no storage event, so look also when it comes back.
+  useEffect(() => {
+    if (loading || !user) return;
+    const loadAgainForAnotherPerson = (): void => {
+      // #2372: a check for the new sign-in already runs in this tab, and it sets the new person.
+      if (isCheckRunningRef.current) return;
+      const stored = loadCachedSession();
+      const storedUserId = stored && getTokenUserId(stored.access_token);
+      if (!storedUserId) return;
+      if (storedUserId === user.id) {
+        window.sessionStorage.removeItem(RELOADED_FOR_KEY);
+        return;
+      }
+      if (window.sessionStorage.getItem(RELOADED_FOR_KEY) === storedUserId) return;
+      window.sessionStorage.setItem(RELOADED_FOR_KEY, storedUserId);
+      window.dispatchEvent(new CustomEvent(SIGN_IN_AGAIN_EVENT));
+      window.location.reload();
+    };
+
+    loadAgainForAnotherPerson();
+    window.addEventListener('focus', loadAgainForAnotherPerson);
+    window.addEventListener('pageshow', loadAgainForAnotherPerson);
+    document.addEventListener('visibilitychange', loadAgainForAnotherPerson);
+    return () => {
+      window.removeEventListener('focus', loadAgainForAnotherPerson);
+      window.removeEventListener('pageshow', loadAgainForAnotherPerson);
+      document.removeEventListener('visibilitychange', loadAgainForAnotherPerson);
+    };
+  }, [loading, user, session?.access_token]);
 
   // Auto-refresh token before it expires (WorkOS tokens expire every ~5 minutes).
   // A recursive deadline timer is used instead of relying only on a fixed
@@ -421,6 +479,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         transientPaused = false;
         transientFailureCount = 0;
         setTransientRefreshPaused(false);
+        endRefreshPause();
       }
       const activeSession = sessionRef.current;
       if (!activeSession?.access_token || isSessionEnded()) return;
@@ -502,14 +561,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         retryDelayMs = null;
         setTransientRefreshPaused(false);
         logger.info('Token refreshed successfully');
-        const newSession = {
-          access_token: newTokens.accessToken,
-          refresh_token: newTokens.refreshToken,
-        };
         if (!isSessionEnded()) {
+          // #2372: the refresh stored its pair itself. Take what is stored now, which can be a
+          // sign-in that came later, and do not write the refreshed pair over it.
+          const stored = loadCachedSession();
+          const newSession =
+            stored && stored.access_token !== activeSession.access_token
+              ? stored
+              : { access_token: newTokens.accessToken, refresh_token: newTokens.refreshToken };
+          if (newSession !== stored) persistSession(newSession);
           sessionRef.current = newSession;
           setSession(newSession);
-          persistSession(newSession);
         }
       } else if (isSessionEnded()) {
         endSession();
@@ -583,6 +645,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('online', handleOnline);
     rearmTransientRefreshRef.current = () => {
+      endRefreshPause(); // Also when another caller's wait is running (#2313).
       void checkAndRefresh('event').finally(scheduleRefreshCheck);
     };
 
@@ -603,10 +666,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     sessionEnded,
   ]);
 
-  // Persist session to localStorage
+  // A tab can start with half a session: the shared one only, or no refresh token of its own. Store
+  // it in full. After that whoever makes a new session stores it: an effect on the state wrote the
+  // old person's session over a sign-in that was stored in the meantime (#2372).
   useEffect(() => {
-    persistSession(session);
-  }, [session]);
+    const stored = loadCachedSession();
+    if (stored) persistSession(stored);
+  }, []);
 
   // WorkOS uses hosted UI - these functions redirect to WorkOS
   const signUp = useCallback(async (_email: string, _password: string) => {

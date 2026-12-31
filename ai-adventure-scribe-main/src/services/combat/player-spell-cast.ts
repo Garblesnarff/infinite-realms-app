@@ -1,7 +1,8 @@
 import type { StructuredCombatAction } from '@/services/combat/combat-action-executor';
 
-import { SessionExpiredError } from '@/infrastructure/api/rest-client';
+import { isNetworkError, SessionExpiredError } from '@/infrastructure/api/rest-client';
 import logger from '@/lib/logger';
+import { CONNECTION_LOST } from '@/services/combat/bar-refusal-text';
 import { proposeAuthoritativeSpell } from '@/services/combat/combat-attack-proposal';
 import { resolvePlayerCombatSpell } from '@/services/combat/player-combat-spell';
 import {
@@ -41,7 +42,7 @@ export interface PlayerSpellCastResult {
   /**
    * #1143: the engine refused the proposal (e.g. "Spell refused: Chill Touch: the Goblin is out
    * of its 120-foot reach — move closer and cast it again"). The action bar shows it instead of
-   * a bare "could not be cast".
+   * a bare "could not be cast". Also that the connection was lost (#2396).
    */
   refusal?: string;
 }
@@ -77,7 +78,8 @@ export async function askPlayerForSpellCast(
   const targetId = action.target_ids[0];
   let targetLabel = targetId ? labelFor(targetId, participants) : 'the target';
 
-  if (!spell || ['auto-hit', 'heal', 'self'].includes(spell.kind)) {
+  // An area has its own card, which names everybody in it (#2271).
+  if (!spell || spell.areaOfEffect || ['auto-hit', 'heal', 'self'].includes(spell.kind)) {
     return { autoRolled: true, movementOnly: false };
   }
 
@@ -165,7 +167,9 @@ export async function askPlayerForSpellCast(
         // By name, not instanceof: many suites mock the executor module without its classes.
         ...(error instanceof Error && error.name === 'CombatIntentRefusedError'
           ? { refusal: error.message }
-          : {}),
+          : isNetworkError(error)
+            ? { refusal: CONNECTION_LOST }
+            : {}),
       };
     }
   }

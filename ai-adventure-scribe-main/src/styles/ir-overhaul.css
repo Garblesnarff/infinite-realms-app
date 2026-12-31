@@ -12,7 +12,7 @@
 
 .ir-app {
   color-scheme: dark;
-  min-height: 100vh;
+  min-height: calc(100vh - var(--notice-height, 0px));
   background: #070b14;
 
   /* --- Tailwind brand color channels -> navy + antique gold (app only) --- */

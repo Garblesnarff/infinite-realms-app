@@ -6,7 +6,7 @@
  * propose path (DM suggestions, action bar, in-combat typed casts the gate skips), where
  * prepareSpellCast's sheet check only ran at resolve/commit time.
  */
-import { beforeEach, describe, expect, it, mock } from 'bun:test';
+import { afterAll, beforeEach, describe, expect, it, mock, spyOn } from 'bun:test';
 
 import type { MapEntity, TacticalMap } from '../../../tactical/types.js';
 
@@ -114,6 +114,17 @@ mock.module('../../../services/combat/tactical-map-store.js', () => ({
 
 const { proposeAoECast, AoECastRefusedError } = await import('../aoe-cast-service.js');
 const { assignEntitySlugs } = await import('../../../tactical/identity.js');
+const { CombatEncounterService } = await import('../combat-encounter-service.js');
+
+// The preview names who stands in the area, so the propose path reads the fight.
+const reads = [
+  spyOn(CombatEncounterService, 'getActiveEncounter').mockResolvedValue({ id: 'enc' } as never),
+  spyOn(CombatEncounterService, 'getCombatState').mockResolvedValue({
+    encounter: { id: 'enc', version: 1 },
+    participants: [],
+  } as never),
+];
+afterAll(() => reads.forEach((read) => read.mockRestore()));
 
 const entity = (id: string, name: string, x: number, type: 'pc' | 'monster'): MapEntity => ({
   id,

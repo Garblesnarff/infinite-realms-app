@@ -57,7 +57,7 @@ export const MetamagicTab: React.FC<MetamagicTabProps> = ({
               {selectedMetamagic.length} / {maxMetamagicOptions}
             </Badge>
           </div>
-          <div className="w-full bg-secondary rounded-full h-2 mt-2">
+          <div className="w-full bg-muted rounded-full h-2 mt-2">
             <div
               className="bg-primary h-2 rounded-full transition-all"
               style={{

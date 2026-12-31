@@ -20,6 +20,7 @@ import {
   describeDeathSaveRollLine,
 } from '../../../../shared/death-save-lines.js';
 import { PLAYER_INPUT_MAX_CHARS } from '../../../../shared/player-input-cap.js';
+import { namesFightSpell } from '../../data/spellData.js';
 import { authenticateRequest, type AuthUser } from '../../lib/auth.js';
 import { logger } from '../../lib/logger.js';
 import { resolveUserPlanStrict } from '../../lib/user-plan.js';
@@ -71,6 +72,7 @@ import {
   type DmResponsePhase,
 } from '../../services/dm/dm-response-schema.js';
 import { recordDmTurnActions } from '../../services/dm/dm-turn-action-registry.js';
+import { removeRulesEngine } from '../../services/dm/engine-word-filter.js';
 import { logFightProseShadow } from '../../services/dm/fight-prose-shadow.js';
 import { logPlayerVoiceShadow } from '../../services/dm/player-voice-check.js';
 import {
@@ -248,7 +250,7 @@ const isKeyLimitResult = (result: LLMResponse): boolean =>
  * timeout, which surfaces as a 503). Anything else (400s, auth, quota) degrades at once.
  */
 const isRetryableGenerateResult = (result: LLMResponse): boolean => {
-  if (!result.error) return false;
+  if (!result.error || result.unusableReply) return false;
   if (result.retryable === true) return true;
   return typeof result.status === 'number' && isRetryableUpstreamStatus(result.status);
 };
@@ -292,6 +294,26 @@ const MAX_GENERATE_TOKENS = 8192;
 // #46: every generate reply is the DM's JSON envelope, so a small limit only cuts it into an
 // invalid one. 2048 is what the client asks for when it wants one narration again.
 const MIN_GENERATE_TOKENS = 2048;
+
+/**
+ * The most text (prompt + system prompt + history) one request may carry. The client builds a DM
+ * turn to a budget of 24,000 tokens, about 96,000 characters. A turn with every part at its limit
+ * (a 20,000-character message, a 40,000-character memory, a full backstory) measured 151,000
+ * characters, and this is more than five times that.
+ */
+const MAX_REQUEST_TEXT_CHARS = 800_000;
+/** The client puts the last 12 messages inside the prompt; only older clients send `history`. */
+const MAX_HISTORY_MESSAGES = 1_000;
+
+const requestTextChars = (body: {
+  prompt: string;
+  systemPrompt?: string;
+  history?: Array<{ content: string }>;
+}): number =>
+  (body.history ?? []).reduce(
+    (sum, message) => sum + message.content.length,
+    body.prompt.length + (body.systemPrompt?.length ?? 0),
+  );
 
 const clampMaxTokens = (value: unknown): number => {
   const n = typeof value === 'number' && Number.isFinite(value) ? Math.floor(value) : 0;
@@ -695,6 +717,10 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         set.status = 401;
         return { error: authError || 'Unauthorized' };
       }
+      if (requestTextChars(body) > MAX_REQUEST_TEXT_CHARS) {
+        set.status = 422;
+        return { error: 'The request text is too long' };
+      }
 
       const {
         // #352: the stable system block; prepended as the `system` message so
@@ -717,6 +743,30 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         openingScene,
         stream,
       } = body || {};
+      // The session of the turn is the caller's, whichever field names it. This runs before any
+      // other read, count or provider call, and before a stream opens. Loaded lazily, as below.
+      const [turnSessionId, otherSessionId] = new Set(
+        [sessionId, combatEntry?.sessionId].filter((id): id is string => Boolean(id)),
+      );
+      if (otherSessionId) {
+        set.status = 400;
+        return { error: 'sessionId and combatEntry.sessionId must be the same session' };
+      }
+      if (turnSessionId) {
+        let owned: boolean;
+        try {
+          const { ownsSession } = await import('../../services/session/session-owner.js');
+          owned = await ownsSession(turnSessionId, user.userId);
+        } catch (err) {
+          logger.error({ msg: 'LLM_GENERATE_SESSION_LOOKUP_ERROR', error: err });
+          set.status = 503;
+          return { error: 'Session lookup unavailable' };
+        }
+        if (!owned) {
+          set.status = 404;
+          return { error: 'Session not found' };
+        }
+      }
       // #1477: the prompt and history can be rewritten to the server's check verdict below.
       let { prompt, history } = body || {};
       // #782 item 3: the DM reply schema is built server-side from the canonical
@@ -1358,12 +1408,12 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
         }
         result = stripUntargetedInitiativeRollRequests(result, declaredAttack);
         const factSessionId = sessionId ?? combatEntry?.sessionId;
-        // #2271: "I heal Bram" names no spell, and "blight" is also a word, so the fight spells on
+        // #2271: "I heal Bram" names no spell, and "shatter" is also a word, so the fight spells on
         // the hero's sheet are read for them.
         let heldSpells: string[] = [];
         const needsSheet =
           /\bheal/i.test(playerInput ?? '') ||
-          /\b(?:blight|inflict wounds)\b/i.test(`${playerInput ?? ''} ${result.text ?? ''}`);
+          namesFightSpell(`${playerInput ?? ''} ${result.text ?? ''}`);
         if (dmReply?.inCombat && factSessionId && needsSheet) {
           try {
             const { heldFightSpells } = await import('../../services/dm/held-fight-spells.js');
@@ -1700,6 +1750,18 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
             logger.warn({ msg: 'DM_NARRATION_PREMATURE_HOOK_FAILED', error });
           }
         }
+        // #2236: "The engine decides you hit" is the request showing, not the story.
+        if (
+          envelope &&
+          removeRulesEngine(
+            envelope,
+            prompt,
+            sessionId ?? combatEntry?.sessionId,
+            typeof systemPrompt === 'string' ? systemPrompt : '',
+          )
+        ) {
+          result = { ...result, text: JSON.stringify(envelope) };
+        }
         // #218 step 1: a cast the gate allowed spends its slot, server-side, once per player
         // message. Not when combat is opening: the engine spends for the opening cast. Not when the
         // body carries no `combatEntry` out of combat: the player declined a held entry (#2341) and
@@ -1844,11 +1906,11 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
             logger.warn({ msg: 'DM_STORY_XP_AWARD_FAILED', sessionId: castSessionId, error });
           }
         }
-        // #218 steps 3+4: items the story grants or takes, and conditions it applies or removes
-        // out of combat, reach the sheet, server-side, once per player message. A failed write
-        // is logged; it never costs the player their turn.
+        // #218 steps 3+4: items the story grants or takes, and (below, after the rest) conditions
+        // it applies or removes out of combat, reach the sheet, server-side, once per player
+        // message. A failed write is logged; it never costs the player their turn.
         if (
-          (envelope?.items || envelope?.conditions) &&
+          envelope?.items &&
           dmReply &&
           dmReply.inCombat !== true &&
           castSessionId &&
@@ -1857,26 +1919,14 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           !storyEffectsClosed
         ) {
           try {
-            if (envelope.items) {
-              const { applyStoryItems } = await import('../../services/dm/story-items.js');
-              await applyStoryItems({
-                userId,
-                sessionId: castSessionId,
-                dialogueId: dmReply.messageId,
-                items: envelope.items,
-                rollRequested,
-              });
-            }
-            if (envelope.conditions) {
-              const { applyStoryConditions } =
-                await import('../../services/dm/story-conditions.js');
-              await applyStoryConditions({
-                userId,
-                sessionId: castSessionId,
-                conditions: envelope.conditions,
-                rollRequested,
-              });
-            }
+            const { applyStoryItems } = await import('../../services/dm/story-items.js');
+            await applyStoryItems({
+              userId,
+              sessionId: castSessionId,
+              dialogueId: dmReply.messageId,
+              items: envelope.items,
+              rollRequested,
+            });
           } catch (error) {
             logger.warn({ msg: 'DM_STORY_STATE_APPLY_FAILED', sessionId: castSessionId, error });
           }
@@ -1894,6 +1944,14 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           !envelope.combat_entry_pending &&
           !storyEffectsClosed
         ) {
+          // #2336: a condition whose time ran out, also while the player was away, is said once.
+          try {
+            const { sayConditionsThatRanOut } =
+              await import('../../services/dm/timed-conditions.js');
+            await sayConditionsThatRanOut({ sessionId: castSessionId, userId });
+          } catch (error) {
+            logger.warn({ msg: 'DM_CONDITIONS_RAN_OUT_FAILED', sessionId: castSessionId, error });
+          }
           try {
             const { applyStoryRest } = await import('../../services/dm/story-rest.js');
             await applyStoryRest({
@@ -1904,6 +1962,41 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
             });
           } catch (error) {
             logger.warn({ msg: 'DM_STORY_REST_APPLY_FAILED', sessionId: castSessionId, error });
+          }
+          // #2336: after the rest, so that it does not end a condition of its own reply.
+          if (envelope.conditions) {
+            try {
+              const { applyStoryConditions } =
+                await import('../../services/dm/story-conditions.js');
+              await applyStoryConditions({
+                userId,
+                sessionId: castSessionId,
+                conditions: envelope.conditions,
+                rollRequested,
+              });
+            } catch (error) {
+              logger.warn({ msg: 'DM_STORY_STATE_APPLY_FAILED', sessionId: castSessionId, error });
+            }
+          }
+        }
+        // #2336: a typed rest that this reply cannot give says so in one line.
+        if (
+          envelope &&
+          dmReply &&
+          castSessionId &&
+          playerInput &&
+          (dmReply.inCombat === true || envelope.combat_entry_pending)
+        ) {
+          try {
+            const { sayTypedRestStopped } = await import('../../services/dm/story-rest.js');
+            await sayTypedRestStopped({
+              sessionId: castSessionId,
+              userId,
+              playerInput,
+              why: dmReply.inCombat === true ? 'in-fight' : 'fight-starts',
+            });
+          } catch (error) {
+            logger.warn({ msg: 'DM_STORY_REST_LINE_FAILED', sessionId: castSessionId, error });
           }
         }
         // #1537: the DM grants Inspiration for good roleplay. The engine validates the named
@@ -2856,10 +2949,10 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
     },
     {
       body: t.Object({
-        prompt: t.String(),
+        prompt: t.String({ maxLength: MAX_REQUEST_TEXT_CHARS }),
         // #352: the stable system block for provider prompt caching. Optional
         // so older clients keep working; absent means the previous behavior.
-        systemPrompt: t.Optional(t.String()),
+        systemPrompt: t.Optional(t.String({ maxLength: MAX_REQUEST_TEXT_CHARS })),
         // #352: where the second cache marker goes in `prompt`. Optional.
         promptCachePrefixChars: t.Optional(t.Number()),
         // #2050 C: correlate the envelope log line to a session on every
@@ -2891,8 +2984,9 @@ export const llmRoutes = new Elysia({ prefix: '/v1/llm' })
           t.Array(
             t.Object({
               role: t.Union([t.Literal('user'), t.Literal('assistant'), t.Literal('system')]),
-              content: t.String(),
+              content: t.String({ maxLength: MAX_REQUEST_TEXT_CHARS }),
             }),
+            { maxItems: MAX_HISTORY_MESSAGES },
           ),
         ),
         provider: t.Optional(t.Union([t.Literal('openrouter'), t.Literal('gemini')])),

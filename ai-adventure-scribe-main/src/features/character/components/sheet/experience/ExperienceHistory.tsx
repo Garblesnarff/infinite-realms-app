@@ -6,12 +6,7 @@ import type { ExperienceEntry } from './useExperienceManager';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipTrigger,
-} from '@/components/ui/tooltip';
-
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 
 interface ExperienceHistoryProps {
   showHistory: boolean;
@@ -77,7 +72,7 @@ export const ExperienceHistory: React.FC<ExperienceHistoryProps> = ({
               ))
             ) : (
               <div className="text-center py-8 text-muted-foreground">
-                No experience history available
+                The game does not keep a history of XP yet.
               </div>
             )}
           </div>

@@ -7,7 +7,7 @@ export const ranger: CharacterClass = {
   id: 'ranger',
   name: 'Ranger',
   description: 'A warrior of the wilderness, skilled in tracking, survival, and combat.',
-  backgroundImage: '/images/classes/ranger-class-card-background.png',
+  backgroundImage: '/images/classes/ranger-class-card-background.webp',
   hitDie: 10,
   primaryAbility: 'dexterity' as keyof AbilityScores,
   savingThrowProficiencies: ['strength', 'dexterity'] as (keyof AbilityScores)[],

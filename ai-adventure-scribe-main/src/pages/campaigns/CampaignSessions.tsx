@@ -8,24 +8,19 @@ import {
   resumeEndedSession,
   viewSessionEnding,
 } from './continue-or-resume-session';
-import { planHasPaidFeatures } from '../../../shared/plan-features';
 
 import type { SessionListItem } from './SessionCard';
 
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/contexts/AuthContext';
 import ChronicleDialog from '@/features/game-session/components/game/chronicle/ChronicleDialog';
+import { CHRONICLE_PARAM } from '@/features/own-hero/legend-goal';
 import { useToast } from '@/hooks/use-toast';
 import { trpc } from '@/infrastructure/api';
 import logger from '@/lib/logger';
 import { userDataApi } from '@/services/user-data-api';
 
 const PAGE_SIZE = 10;
-// Session expiry times
-// Free tier: 7 days
-// Paid tier: 6 months (182 days)
-const FREE_SESSION_EXPIRY_MS = 1000 * 60 * 60 * 24 * 7;
-const PAID_SESSION_EXPIRY_MS = 1000 * 60 * 60 * 24 * 182;
 
 const CampaignSessions: React.FC = () => {
   const { id: campaignId } = useParams();
@@ -34,51 +29,47 @@ const CampaignSessions: React.FC = () => {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const { userPlan, user } = useAuth();
-
-  const sessionExpiryMs = planHasPaidFeatures(userPlan)
-    ? PAID_SESSION_EXPIRY_MS
-    : FREE_SESSION_EXPIRY_MS;
-
-  const isSessionExpired = React.useCallback(
-    (session: SessionListItem) => {
-      const start = session.start_time || session.created_at;
-      if (!start) return false;
-      const startTime = new Date(start).getTime();
-      return Number.isFinite(startTime) ? Date.now() - startTime > sessionExpiryMs : false;
-    },
-    [sessionExpiryMs],
-  );
   const [continuingId, setContinuingId] = React.useState<string | null>(null);
   const [resumingId, setResumingId] = React.useState<string | null>(null);
-  const [chronicleSessionId, setChronicleSessionId] = React.useState<string | null>(null);
+  const [chronicleSessionId, setChronicleSessionId] = React.useState<string | null>(
+    // The way back from the plan page opens the chronicle that he was reading (#2393).
+    () => new URLSearchParams(location.search).get(CHRONICLE_PARAM),
+  );
 
   const generateChronicle = trpc.chronicles.generate.useMutation();
 
-  const { data, isLoading, isFetchingNextPage, fetchNextPage, hasNextPage, error } =
-    useInfiniteQuery({
-      queryKey: ['campaign', campaignId, 'sessions'],
-      queryFn: async ({ pageParam = 0 }): Promise<SessionListItem[]> => {
-        if (!campaignId) return [];
-        const rows = await userDataApi.listSessions({
-          campaignId,
-          limit: PAGE_SIZE,
-          offset: pageParam * PAGE_SIZE,
-        });
+  const {
+    data,
+    isLoading,
+    isFetchingNextPage,
+    fetchNextPage,
+    hasNextPage,
+    error,
+    isFetchNextPageError,
+  } = useInfiniteQuery({
+    queryKey: ['campaign', campaignId, 'sessions'],
+    queryFn: async ({ pageParam = 0 }): Promise<SessionListItem[]> => {
+      if (!campaignId) return [];
+      const rows = await userDataApi.listSessions({
+        campaignId,
+        limit: PAGE_SIZE,
+        offset: pageParam * PAGE_SIZE,
+      });
 
-        logger.debug('[CampaignSessions] Query results', {
-          campaignId,
-          pageParam,
-          rowCount: rows?.length ?? 0,
-        });
+      logger.debug('[CampaignSessions] Query results', {
+        campaignId,
+        pageParam,
+        rowCount: rows?.length ?? 0,
+      });
 
-        return (rows ?? []) as SessionListItem[];
-      },
-      initialPageParam: 0,
-      getNextPageParam: (lastPage, pages) =>
-        lastPage.length === PAGE_SIZE ? pages.length : undefined,
-      enabled: Boolean(campaignId),
-      refetchInterval: 10_000,
-    });
+      return (rows ?? []) as SessionListItem[];
+    },
+    initialPageParam: 0,
+    getNextPageParam: (lastPage, pages) =>
+      lastPage.length === PAGE_SIZE ? pages.length : undefined,
+    enabled: Boolean(campaignId),
+    refetchInterval: 10_000,
+  });
 
   // #1856: the campaign's length decides whether a finished session shows its ending. Same key as the hub's campaign query.
   const { data: campaign } = useQuery({
@@ -110,6 +101,24 @@ const CampaignSessions: React.FC = () => {
     return flattened;
   }, [data?.pages]);
 
+  // An address can name a session that is not in this campaign. The one that he was reading can be
+  // on a later page (#2393).
+  const isKnownChronicle = sessions.some((session) => session.id === chronicleSessionId);
+  React.useEffect(() => {
+    if (!chronicleSessionId || isKnownChronicle || !data || isFetchingNextPage) return;
+    // A page that cannot be read is not asked for again and again: the list has its own button.
+    if (hasNextPage && !isFetchNextPageError) void fetchNextPage();
+    else setChronicleSessionId(null);
+  }, [
+    chronicleSessionId,
+    isKnownChronicle,
+    data,
+    isFetchingNextPage,
+    hasNextPage,
+    isFetchNextPageError,
+    fetchNextPage,
+  ]);
+
   const openStartSession = React.useCallback(() => {
     if (!campaignId) {
       toast({
@@ -134,19 +143,16 @@ const CampaignSessions: React.FC = () => {
     async (session: SessionListItem) => {
       if (!campaignId) return;
 
-      const isExpired = isSessionExpired(session) || session.status === 'expired';
-
       await continueOrResumeSession({
         session,
         campaignId,
-        isExpired,
         navigate,
         queryClient,
         toast,
         setContinuingId,
       });
     },
-    [campaignId, navigate, queryClient, toast, isSessionExpired],
+    [campaignId, navigate, queryClient, toast],
   );
 
   /** #1856: a finished one-shot opens its ending. No session is created. */
@@ -178,7 +184,7 @@ const CampaignSessions: React.FC = () => {
     <div className="mt-4 space-y-4">
       <ChronicleDialog
         sessionId={chronicleSessionId}
-        open={!!chronicleSessionId}
+        open={isKnownChronicle}
         onClose={() => setChronicleSessionId(null)}
       />
       <div className="flex flex-col gap-2 md:flex-row md:items-start md:justify-between">
@@ -197,14 +203,16 @@ const CampaignSessions: React.FC = () => {
         error={error}
         sessions={sessions}
         openStartSession={openStartSession}
-        isSessionExpired={isSessionExpired}
         handleContinue={handleContinue}
         continuingId={continuingId}
         resumableIds={resumableIds}
         onResume={handleResume}
         resumingId={resumingId}
         onViewChronicle={(id) => setChronicleSessionId(id)}
-        onGenerateChronicle={(id) => generateChronicle.mutate({ sessionId: id })}
+        onGenerateChronicle={async (id) => {
+          await generateChronicle.mutateAsync({ sessionId: id });
+          await queryClient.invalidateQueries({ queryKey: ['campaign', campaignId, 'sessions'] });
+        }}
         userPlan={userPlan ?? undefined}
         hasNextPage={hasNextPage}
         isFetchingNextPage={isFetchingNextPage}

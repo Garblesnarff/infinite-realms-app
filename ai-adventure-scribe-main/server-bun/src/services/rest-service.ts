@@ -887,6 +887,8 @@ export class RestService {
         characterId,
         activeParticipants.map((participant) => participant.id),
       );
+      const { endConditionsOnLongRest } = await import('./dm/timed-conditions.js');
+      const conditionsEnded = await endConditionsOnLongRest(characterId);
       await Promise.all(
         activeParticipants.map((participant) =>
           ExhaustionService.reduceExhaustion(participant.id, userId).catch((error: unknown) => {
@@ -940,6 +942,7 @@ export class RestService {
         hpRestored,
         hitDiceRestored,
         hitDiceRemaining: updatedHitDice,
+        conditionsEnded,
         resourcesRestored,
         spellSlots,
         pactSlots: updatedPactSlots,

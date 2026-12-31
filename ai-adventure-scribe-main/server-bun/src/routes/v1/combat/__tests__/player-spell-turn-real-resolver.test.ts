@@ -938,14 +938,17 @@ describe('#902/#709 Bless through the real intent route and resolver', () => {
       spellName: 'Bless',
       targetParticipantId: MERLIN_ID,
     };
+    // A save spell with no area: on a board an area spell goes through the area route (#2271).
+    extraSpellIds = ['blight'];
+    hp.set(MERLIN_ID, 200);
     const save = await postIntent({
       intent: {
         type: 'spell',
         actorId: MERLIN_ID,
         targetIds: [MERLIN_ID],
-        spellId: 'burning-hands',
-        spellName: 'Burning Hands',
-        slotLevel: 1,
+        spellId: 'blight',
+        spellName: 'Blight',
+        slotLevel: 4,
       },
       source: 'dm',
       origin: 'typed',

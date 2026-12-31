@@ -215,25 +215,14 @@ describe('useInitialGreeting', () => {
     );
   });
 
-  it('should handle dialogue_history check error', async () => {
-    (supabase.from as any).mockImplementation((table: string) => {
-      if (table === 'dialogue_history') {
-        return {
-          select: vi.fn().mockReturnThis(),
-          eq: vi.fn().mockResolvedValue({ count: null, error: { message: 'DB Error' } }),
-        };
-      }
-      return {
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        single: vi.fn().mockResolvedValue({ data: {}, error: null }),
-      };
-    });
-    (AIService.generateOpeningMessage as any).mockResolvedValue('Hello');
+  it('asks for no scene and tells the player when the story cannot be read (#2320)', async () => {
+    (userDataApi.listSessionMessages as any).mockRejectedValue(new Error('DB Error'));
 
-    renderHook(() => useInitialGreeting(defaultProps));
+    const { result } = renderHook(() => useInitialGreeting(defaultProps));
 
-    await waitFor(() => expect(onGreetingGenerated).toHaveBeenCalled(), { timeout: 2000 });
+    await waitFor(() => expect(result.current.error).toBe('DB Error'));
+    expect(AIService.generateOpeningMessage).not.toHaveBeenCalled();
+    expect(onGreetingGenerated).not.toHaveBeenCalled();
   });
 
   it('should skip generation if messages already exist', async () => {
@@ -345,48 +334,29 @@ describe('useInitialGreeting', () => {
     );
   });
 
-  it('should use fallback greeting on AI failure', async () => {
+  it('puts nothing into the story when the AI fails, and keeps the start screen up (#2320)', async () => {
     (AIService.generateOpeningMessage as any).mockRejectedValue(new Error('AI Error'));
 
-    renderHook(() => useInitialGreeting(defaultProps));
+    const { result } = renderHook(() => useInitialGreeting(defaultProps));
 
-    await waitFor(() => expect(onGreetingGenerated).toHaveBeenCalled(), { timeout: 2000 });
+    await waitFor(() => expect(result.current.error).toBe('AI Error'));
+    expect(result.current.isGenerating).toBe(true);
+    expect(onGreetingGenerated).not.toHaveBeenCalled();
+    expect(onMemoryCreated).not.toHaveBeenCalled();
+  });
 
-    expect(onGreetingGenerated).toHaveBeenCalledWith(
-      expect.objectContaining({
-        text: expect.stringContaining('You find yourself standing at the threshold'),
-      }),
+  it('keeps the saved scene when its first memories fail', async () => {
+    (AIService.generateOpeningMessage as any).mockResolvedValue(
+      'The lanterns of the harbour go out one after the other as you step from the ferry.',
     );
-  });
-
-  it('does not mark the fallback greeting, so a later real greeting can still be saved (#2379)', async () => {
-    (AIService.generateOpeningMessage as any).mockRejectedValue(new Error('AI Error'));
-
-    renderHook(() => useInitialGreeting(defaultProps));
-
-    await waitFor(() => expect(onGreetingGenerated).toHaveBeenCalled(), { timeout: 2000 });
-
-    expect(onGreetingGenerated).toHaveBeenCalledWith(
-      expect.objectContaining({ context: { isFallback: true } }),
-    );
-  });
-
-  it('should handle fallback greeting failure gracefully', async () => {
-    (AIService.generateOpeningMessage as any).mockRejectedValue(new Error('AI Error'));
-    onGreetingGenerated.mockRejectedValueOnce(new Error('onGreetingGenerated failed'));
-
-    renderHook(() => useInitialGreeting(defaultProps));
-
-    await waitFor(() => expect(onGreetingGenerated).toHaveBeenCalled(), { timeout: 2000 });
-  });
-
-  it('should handle memory creation failure gracefully', async () => {
-    (AIService.generateOpeningMessage as any).mockResolvedValue('Welcome');
     onMemoryCreated.mockRejectedValue(new Error('Memory failed'));
 
-    renderHook(() => useInitialGreeting(defaultProps));
+    const { result } = renderHook(() => useInitialGreeting(defaultProps));
 
-    await waitFor(() => expect(onGreetingGenerated).toHaveBeenCalled(), { timeout: 2000 });
+    await waitFor(() => expect(result.current.hasGenerated).toBe(true), { timeout: 2000 });
+    expect(onGreetingGenerated).toHaveBeenCalledTimes(1);
+    expect(result.current.error).toBeNull();
+    expect(result.current.isGenerating).toBe(false);
   });
 
   it('should extract atmosphere correctly', async () => {
@@ -505,62 +475,26 @@ describe('useInitialGreeting', () => {
 
   it('should handle character data load error', async () => {
     (userDataApi.getCharacter as any).mockRejectedValueOnce(new Error('Char Error'));
-    (supabase.from as any).mockImplementation((table: string) => {
-      if (table === 'characters') {
-        return {
-          select: vi.fn().mockReturnThis(),
-          eq: vi.fn().mockReturnThis(),
-          single: vi.fn().mockResolvedValue({ data: null, error: { message: 'Char Error' } }),
-        };
-      }
-      return {
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        single: vi.fn().mockResolvedValue({ data: {}, error: null }),
-      };
-    });
 
-    renderHook(() => useInitialGreeting(defaultProps));
+    const { result } = renderHook(() => useInitialGreeting(defaultProps));
 
-    await waitFor(() => expect(onGreetingGenerated).toHaveBeenCalled(), { timeout: 2000 });
-    // Should use fallback due to catch block
-    expect(onGreetingGenerated).toHaveBeenCalledWith(
-      expect.objectContaining({
-        text: expect.stringContaining('You find yourself standing at the threshold'),
-      }),
-    );
+    await waitFor(() => expect(result.current.error).toBe('Char Error'));
+    expect(onGreetingGenerated).not.toHaveBeenCalled();
   });
 
   it('should handle campaign data load error', async () => {
     (userDataApi.getCampaign as any).mockRejectedValueOnce(new Error('Camp Error'));
-    (supabase.from as any).mockImplementation((table: string) => {
-      if (table === 'campaigns') {
-        return {
-          select: vi.fn().mockReturnThis(),
-          eq: vi.fn().mockReturnThis(),
-          single: vi.fn().mockResolvedValue({ data: null, error: { message: 'Camp Error' } }),
-        };
-      }
-      return {
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        single: vi.fn().mockResolvedValue({ data: {}, error: null }),
-      };
-    });
 
-    renderHook(() => useInitialGreeting(defaultProps));
+    const { result } = renderHook(() => useInitialGreeting(defaultProps));
 
-    await waitFor(() => expect(onGreetingGenerated).toHaveBeenCalled(), { timeout: 2000 });
-    // Should use fallback
-    expect(onGreetingGenerated).toHaveBeenCalledWith(
-      expect.objectContaining({
-        text: expect.stringContaining('You find yourself standing at the threshold'),
-      }),
-    );
+    await waitFor(() => expect(result.current.error).toBe('Camp Error'));
+    expect(onGreetingGenerated).not.toHaveBeenCalled();
   });
 
   it('should handle missing onMemoryCreated callback', async () => {
-    (AIService.generateOpeningMessage as any).mockResolvedValue('Hello');
+    (AIService.generateOpeningMessage as any).mockResolvedValue(
+      'The lanterns of the harbour go out one after the other as you step from the ferry.',
+    );
     const props = { ...defaultProps, onMemoryCreated: undefined };
 
     renderHook(() => useInitialGreeting(props));

@@ -139,7 +139,7 @@ const legalActions = {
   ],
 };
 
-const list = (messages: ChatMessage[] = HISTORY): React.ReactElement => (
+const list = (messages: ChatMessage[] = HISTORY, storyEnded = false): React.ReactElement => (
   <CharacterProvider>
     <CombatProvider sessionId={SESSION_ID}>
       <MessageListContainer
@@ -156,6 +156,7 @@ const list = (messages: ChatMessage[] = HISTORY): React.ReactElement => (
         onSendFullMessage={vi.fn().mockResolvedValue(undefined)}
         sessionId={SESSION_ID}
         messagesReady
+        storyEnded={storyEnded}
       />
     </CombatProvider>
   </CharacterProvider>
@@ -211,6 +212,19 @@ it('reloads separate saved choices, with only the latest reply clickable (#868)'
   render(list([reloaded]));
   await settle();
   expect(screen.getByRole('button', { name: /Ask the Professor/i })).toBeEnabled();
+});
+
+it('leaves the choices of the last page readable but not clickable after the story ended (#2320)', async () => {
+  const lastPage = [
+    dmReply('last', 'The hall falls silent.', ['Walk home', 'Stay a while', 'Sit by the fire']),
+  ];
+  const { rerender } = render(list(lastPage));
+  await settle();
+  expect(screen.getByRole('button', { name: /Walk home/i })).toBeEnabled();
+
+  rerender(list(lastPage, true));
+  await settle();
+  expect(screen.getByRole('button', { name: /Walk home/i })).toBeDisabled();
 });
 
 describe('past suggestion groups stay as the DM offered them when combat begins (#2641)', () => {

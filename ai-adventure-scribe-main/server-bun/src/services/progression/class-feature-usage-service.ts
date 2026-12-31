@@ -826,9 +826,11 @@ export class ClassFeatureUsageService {
       if (held.length)
         picks[ELDRITCH_INVOCATIONS] = held.flatMap((id) => invocationById(id)?.name ?? []);
     }
+    const { sheetCounts } = await import('./sheet-counts.js');
     const result = {
       features,
       usesRemaining,
+      counts: await sheetCounts(characterId, userId),
       ...(Object.keys(picks).length ? { picks } : {}),
     };
     if (!recovers) return result;

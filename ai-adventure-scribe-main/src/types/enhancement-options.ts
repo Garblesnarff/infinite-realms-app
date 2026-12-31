@@ -119,17 +119,9 @@ export interface EnhancementOption<T extends OptionType = OptionType> {
   unlocks?: string[]; // Options this selection makes available
   mutuallyExclusiveWith?: string[]; // Can't be selected with these options
 
-  // AI enhancement
-  aiGenerated?: boolean;
-  aiGenerationPrompt?: string; // Prompt for LLM generation
+  /** One of a few ready-made texts, picked by chance. No AI is asked (#2373). */
+  byChance?: boolean;
   contextual?: boolean;
-  aiContext?: {
-    useCharacterRace?: boolean;
-    useCharacterClass?: boolean;
-    useCharacterBackground?: boolean;
-    useCampaignTheme?: boolean;
-    additionalContext?: string;
-  };
 }
 
 export interface OptionSelection<T extends OptionType = OptionType> {
@@ -156,7 +148,8 @@ export interface EnhancementPackage {
   };
 }
 
-// Predefined character enhancement options
+// Predefined character enhancement options. They are words about the hero: no rule reads them, so none
+// of them names a bonus (#2373).
 export const CHARACTER_ENHANCEMENTS: EnhancementOption[] = [
   {
     id: 'quirks',
@@ -178,32 +171,23 @@ export const CHARACTER_ENHANCEMENTS: EnhancementOption[] = [
       'Counts everything they encounter',
       'Always eats food in a specific order',
     ],
-    mechanicalEffects: {
-      traits: ['Enhanced roleplay opportunities', 'Inspiration trigger potential'],
-    },
     max: 3,
   },
   {
     id: 'ai-generated-quirk',
-    name: 'AI-Generated Quirk',
-    description: 'Let the AI create a unique quirk tailored to your character',
+    name: 'Quirk by Chance',
+    description:
+      'We pick one of five ready-made quirks for your race and class. Press again for another',
     category: 'character',
     type: 'single',
-    icon: '🤖',
-    tags: ['personality', 'ai-generated', 'unique'],
-    aiGenerated: true,
-    aiGenerationPrompt:
-      'Generate a single, interesting but not debilitating personality quirk for a {characterClass} {characterRace}. The quirk should be memorable and provide roleplay opportunities without hindering gameplay.',
-    aiContext: {
-      useCharacterRace: true,
-      useCharacterClass: true,
-      useCharacterBackground: true,
-    },
+    icon: '🎲',
+    tags: ['personality', 'chance', 'unique'],
+    byChance: true,
   },
   {
     id: 'secrets',
     name: 'Character Secrets',
-    description: 'Hidden aspects of your character that add depth and story hooks',
+    description: 'Something about your character that others do not know',
     category: 'character',
     type: 'single',
     icon: '🤐',
@@ -224,7 +208,7 @@ export const CHARACTER_ENHANCEMENTS: EnhancementOption[] = [
   {
     id: 'combat-specialties',
     name: 'Combat Specialties',
-    description: 'Unique fighting styles or tactical preferences with mechanical benefits',
+    description: 'How your character likes to fight. It adds no bonus',
     category: 'character',
     type: 'single',
     icon: '⚔️',
@@ -239,11 +223,6 @@ export const CHARACTER_ENHANCEMENTS: EnhancementOption[] = [
       'Stealth assassin methods',
       'Berserker rage fighter',
     ],
-    mechanicalEffects: {
-      skillBonus: ['Intimidation', 'Athletics'],
-      traits: ['Combat preference noted'],
-      initiative: 1,
-    },
   },
   {
     id: 'social-connections',
@@ -263,9 +242,6 @@ export const CHARACTER_ENHANCEMENTS: EnhancementOption[] = [
       'Knows underground information brokers',
       'Connected to religious organizations',
     ],
-    mechanicalEffects: {
-      skillBonus: ['Persuasion', 'Investigation'],
-    },
     max: 2,
   },
   {
@@ -292,7 +268,7 @@ export const CHARACTER_ENHANCEMENTS: EnhancementOption[] = [
   {
     id: 'special-training',
     name: 'Special Training',
-    description: 'Additional training or expertise gained through experience',
+    description: 'What your character learned before the adventure. It adds no bonus',
     category: 'character',
     type: 'single',
     icon: '🎓',
@@ -307,10 +283,6 @@ export const CHARACTER_ENHANCEMENTS: EnhancementOption[] = [
       'Artistic expression',
       'Religious studies',
     ],
-    mechanicalEffects: {
-      expertise: ['Athletics'], // Will be context-dependent
-      skillBonus: ['Acrobatics'],
-    },
     requiresLevel: 3,
   },
 ];
@@ -418,19 +390,14 @@ export const CAMPAIGN_ENHANCEMENTS: EnhancementOption[] = [
   },
   {
     id: 'ai-generated-mystery',
-    name: 'AI-Generated Mystery',
-    description: 'Let the AI create a unique central mystery for your campaign',
+    name: 'Mystery by Chance',
+    description:
+      'We pick one of our ready-made mysteries for your campaign. Press again for another',
     category: 'campaign',
     type: 'single',
-    icon: '🤖',
-    tags: ['mystery', 'ai-generated', 'unique'],
-    aiGenerated: true,
-    aiGenerationPrompt:
-      'Generate an intriguing central mystery for a {campaignTheme} campaign. The mystery should be solvable through investigation and provide multiple avenues for exploration.',
-    aiContext: {
-      useCampaignTheme: true,
-      additionalContext: 'Consider the campaign setting and tone',
-    },
+    icon: '🎲',
+    tags: ['mystery', 'chance', 'unique'],
+    byChance: true,
   },
   {
     id: 'tone-modifiers',

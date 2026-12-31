@@ -46,8 +46,11 @@ export function createCompanionRoutes({
 }: CompanionRouteOptions) {
   return new Elysia({ prefix: '/v1/sessions' })
     .use(auth)
-    .onBeforeHandle(async ({ params, user, set }) => {
-      if (!isCompanionsEnabled()) {
+    .onBeforeHandle(async ({ params, user, set, request, route }) => {
+      // #2383: the game asks for this list every few seconds. With the feature off the true answer
+      // is an empty list, not a 404 for each question.
+      const asksForList = request.method === 'GET' && route.endsWith('/:id/companions');
+      if (!isCompanionsEnabled() && !asksForList) {
         set.status = 404;
         return { error: 'Not found' };
       }
@@ -78,6 +81,7 @@ export function createCompanionRoutes({
     .get(
       '/:id/companions',
       async ({ params, user, set }) => {
+        if (!isCompanionsEnabled()) return { companions: [] };
         try {
           return { companions: await service.activeCompanions(params.id, user!.userId) };
         } catch (error) {

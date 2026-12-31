@@ -87,6 +87,10 @@ const realCastable = await import('../castable-spells.js');
 mock.module('../castable-spells.js', () => ({
   ...realCastable,
   castableSpells: async () => ['Fire Bolt', 'Burning Hands', 'Acid Splash'],
+  castableInFight: async () => ({
+    castable: ['Fire Bolt', 'Burning Hands', 'Acid Splash'],
+    notPrepared: [],
+  }),
   castsSpells: () => true,
 }));
 

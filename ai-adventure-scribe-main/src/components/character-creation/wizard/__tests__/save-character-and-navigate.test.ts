@@ -40,6 +40,9 @@ function makeDeps(overrides: Record<string, unknown> = {}): {
   };
 }
 
+/** #2326: the next step after the save is a first scene, so the player goes to the adventures. */
+const CHOOSE_ADVENTURE = '/explore?hero=char-1';
+
 describe('saveCharacterAndNavigate (#208 clear-on-complete)', () => {
   const DRAFT_KEY = getWizardDraftKey('user-1');
 
@@ -67,7 +70,7 @@ describe('saveCharacterAndNavigate (#208 clear-on-complete)', () => {
     const deps = makeDeps({ onSaved: () => clearWizardDraft(DRAFT_KEY) });
     await saveCharacterAndNavigate(deps);
 
-    expect(deps.navigate).toHaveBeenCalledWith('/app/characters');
+    expect(deps.navigate).toHaveBeenCalledWith(CHOOSE_ADVENTURE);
     expect(readWizardDraft(DRAFT_KEY)).toBeNull();
     expect(window.localStorage.getItem(DRAFT_KEY)).toBeNull();
   });
@@ -108,8 +111,16 @@ describe('saveCharacterAndNavigate (#208 clear-on-complete)', () => {
     await saveCharacterAndNavigate(deps);
 
     expect(deps.onSaved).toHaveBeenCalledTimes(1);
-    expect(deps.navigate).toHaveBeenCalledWith('/app/characters');
+    expect(deps.navigate).toHaveBeenCalledWith(CHOOSE_ADVENTURE);
     expect(deps.toast).toHaveBeenCalledWith(expect.objectContaining({ title: 'Success!' }));
+  });
+
+  it('goes back to the adventure that asked for a new hero, with him chosen (#2326)', async () => {
+    const deps = makeDeps({ searchParams: new URLSearchParams('adventure=the-mill-road&step=15') });
+    await saveCharacterAndNavigate(deps);
+
+    expect(deps.navigate).toHaveBeenCalledTimes(1);
+    expect(deps.navigate).toHaveBeenCalledWith('/explore/the-mill-road?hero=char-1#heroes');
   });
 
   it('does not call onSaved when the save returns null', async () => {

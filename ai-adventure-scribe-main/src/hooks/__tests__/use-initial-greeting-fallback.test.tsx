@@ -47,11 +47,15 @@ vi.mock('@/lib/logger', () => ({
   default: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
 
+/** The row as it is stored: the save never kept the `isFallback` mark (#2320). */
+const FORMER_FALLBACK =
+  'You find yourself standing at the threshold of adventure. The world stretches before you, full of mysteries waiting to be uncovered. What do you do?';
+
 describe('useInitialGreeting fallback recovery', () => {
   it('regenerates when the session contains only the stored fallback', async () => {
     listSessionMessages.mockResolvedValue({
       total: 1,
-      messages: [{ speaker_type: 'dm', context: { isFallback: true } }],
+      messages: [{ speaker_type: 'dm', message: FORMER_FALLBACK, context: {} }],
     });
     getCharacter.mockResolvedValue({ id: 'character-id', name: 'Hero', class: 'Cleric', level: 1 });
     getCampaign.mockResolvedValue({ id: 'campaign-id', name: 'The Eternal Feast' });
@@ -69,8 +73,8 @@ describe('useInitialGreeting fallback recovery', () => {
         messages: [
           {
             sender: 'dm',
-            text: 'fallback',
-            context: { isFallback: true },
+            text: FORMER_FALLBACK,
+            context: {},
           },
         ],
         messagesLoading: false,

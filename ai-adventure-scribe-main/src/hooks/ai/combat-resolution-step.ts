@@ -34,6 +34,10 @@ import type { DMAoESpellAction } from '@/services/ai/dm-response-schema';
 import type { StructuredCombatAction } from '@/services/combat/combat-action-executor';
 import type { SettledDeathSave } from '@/services/combat/death-save-turn';
 import type { EngineResultCard } from '@/services/combat/engine-result-card';
+import type {
+  SpellTargetSaveAnswer,
+  SpellTargetSaveSpec,
+} from '@/services/combat/spell-target-save-bridge';
 import type { AdvanceNpcTurnsResponse } from '@/services/user-data-api';
 
 import logger from '@/lib/logger';
@@ -42,6 +46,7 @@ import {
   executeAoECombatAction,
   isAoESpellAction,
   slotLevelOf,
+  SpellAreaCancelledError,
 } from '@/services/combat/aoe-combat-action';
 import { isEngineRowReplay, withoutOwnEngineRow } from '@/services/combat/combat-action-boundary';
 import {
@@ -88,6 +93,7 @@ import { askPlayerForSpellCast } from '@/services/combat/player-spell-cast';
 import { publishEngineRollOutcome } from '@/services/combat/roll-outcome-display';
 import { sessionShowTargetNumbers } from '@/services/combat/session-target-numbers-store';
 import {
+  askTargetSave,
   beginSheetCastCommit,
   reopenSheetCast,
   reportSheetCastResult,
@@ -906,12 +912,23 @@ export async function resolveDeclaredCombatActions(params: CombatResolutionParam
         { reason: 'aoe_no_session' },
       );
     }
+    // The area card (#2271). For the sheet's own cast nothing is spent yet, so its dock goes back to
+    // a cast that can be cancelled while the player reads who stands in the area.
+    const askArea = async (spec: SpellTargetSaveSpec): Promise<SpellTargetSaveAnswer> => {
+      const isSheet = origin === 'sheet_cast';
+      if (isSheet) reopenSheetCast();
+      const answer = await awaitPlayerInput(askTargetSave(spec, isSheet));
+      return isSheet && answer !== 'cancel' && !beginSheetCastCommit() ? 'cancel' : answer;
+    };
     let cast: Awaited<ReturnType<typeof executeAoECombatAction>>;
     try {
-      cast = signal
-        ? await executeAoECombatAction(sessionId, action, origin, signal)
-        : await executeAoECombatAction(sessionId, action, origin);
+      cast = await executeAoECombatAction(sessionId, action, origin, signal, askArea);
     } catch (error) {
+      if (error instanceof SpellAreaCancelledError) {
+        cancelledPlayerAction = asTargeted(action);
+        withdrawnHow = 'cancelled';
+        return 'turn_ended';
+      }
       // The sheet's Cast names no target, and a typed cast names it in words; either way the DM
       // wrote a single-target spell (Acid Splash) in the area shape. Anything else that reaches
       // `no_area_of_effect` (a monster's cast, an area spell the catalog lacks) keeps its

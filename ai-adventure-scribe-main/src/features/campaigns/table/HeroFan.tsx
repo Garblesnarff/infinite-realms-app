@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react';
 import React from 'react';
 
 import { HeroNameField } from './HeroNameField';
@@ -18,6 +19,14 @@ export const heroCountLine = (count: number, how: 'tap' | 'choose'): string => {
   return `${word} ready-made heroes. Tap a card to look at it.`;
 };
 
+/** #2354: "Play as" and "Start over" stand side by side after a first game. */
+export const PlayOrStartOver: React.FC<{ playName: string }> = ({ playName }) => (
+  <p className="mt-2 text-sm">
+    “Play as {playName}” lets you continue a game in progress. With none, it starts a new one.
+    “Start over” always makes a new game. Your old games are kept.
+  </p>
+);
+
 export const HeroFan: React.FC<{
   templates: StarterCharacterTemplate[];
   disabled: boolean;
@@ -25,10 +34,15 @@ export const HeroFan: React.FC<{
   canStartFresh?: (template: StarterCharacterTemplate) => boolean;
   vitals: (template: StarterCharacterTemplate) => { hp: number; ac: number };
   onPlay: (template: StarterCharacterTemplate, fresh?: boolean, heroName?: string) => void;
-}> = ({ templates, disabled, signedIn, canStartFresh, onPlay, vitals }) => {
-  const [selectedId, setSelectedId] = React.useState(templates[0]?.id);
+  /** The hero and the name that the player chose before sign-in (#2344). Read once, at the mount. */
+  chosen?: { id: string; name: string } | null;
+}> = ({ templates, disabled, signedIn, canStartFresh, onPlay, vitals, chosen }) => {
+  const [selectedId, setSelectedId] = React.useState(chosen?.id ?? templates[0]?.id);
   // #1741: the typed name, kept with the hero it was typed for.
-  const [nameDraft, setNameDraft] = React.useState({ id: '', value: '' });
+  const [nameDraft, setNameDraft] = React.useState({
+    id: chosen?.id ?? '',
+    value: chosen?.name ?? '',
+  });
   const buttons = React.useRef<Array<HTMLButtonElement | null>>([]);
   const selected = templates.find((template) => template.id === selectedId) ?? templates[0];
   if (!selected) return null;
@@ -77,7 +91,7 @@ export const HeroFan: React.FC<{
               aria-label={`Choose ${template.name}`}
               onClick={() => setSelectedId(template.id)}
               onKeyDown={(event) => move(event, index)}
-              className="ir-action-card min-h-11 w-full min-w-0 overflow-hidden rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#f6e3b8]"
+              className="ir-action-card relative min-h-11 w-full min-w-0 overflow-hidden rounded-lg text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#f6e3b8]"
             >
               <TableImage
                 src={image}
@@ -91,6 +105,16 @@ export const HeroFan: React.FC<{
                   </span>
                 }
               />
+              {active && (
+                // `aria-pressed` tells a screen reader the same.
+                <span
+                  aria-hidden="true"
+                  className="absolute left-2 top-2 flex items-center gap-1 rounded-full bg-[#f6e3b8] px-2.5 py-1 text-sm font-bold text-[#2a1a0c] shadow"
+                >
+                  <Check className="h-4 w-4" />
+                  Chosen
+                </span>
+              )}
               <span className="block p-2">
                 <strong className="block">{template.name}</strong>
                 <span className="block text-xs max-[699px]:text-sm">
@@ -155,6 +179,7 @@ export const HeroFan: React.FC<{
             Start over from the beginning
           </button>
         )}
+        {signedIn && canStartFresh?.(selected) && <PlayOrStartOver playName={playName} />}
       </div>
     </div>
   );

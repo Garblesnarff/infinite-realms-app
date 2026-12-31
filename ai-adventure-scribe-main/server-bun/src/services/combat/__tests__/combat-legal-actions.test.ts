@@ -447,6 +447,7 @@ describe('getLegalCombatActions', () => {
         magicBonus: 0,
         finesse: false,
         ranged: true,
+        rangedWeapon: true,
         proficient: true,
       },
     ];
@@ -459,11 +460,32 @@ describe('getLegalCombatActions', () => {
     const result = await getLegalCombatActions('encounter-1', 'user-1');
     const attacks = result.actions.filter((action) => action.type === 'attack');
 
+    // The first one is a plain press on Attack. At 30 feet it is the bow, as for a typed "I attack".
     expect(attacks.map((action) => action.label)).toEqual([
+      'Attack with Longbow',
       'Attack with Quarterstaff (move closer first)',
       'Attack with Moonblade (move closer first)',
-      'Attack with Longbow',
     ]);
+
+    // #2396: beside the target the first one is not the bow, also when the bow is the first row.
+    equippedWeapons = [equippedWeapons[2], equippedWeapons[0], equippedWeapons[1]];
+    map.entities[1].x = 1;
+    const beside = await getLegalCombatActions('encounter-1', 'user-1');
+    expect(
+      beside.actions.filter((action) => action.type === 'attack').map((action) => action.label),
+    ).toEqual(['Attack with Quarterstaff', 'Attack with Longbow', 'Attack with Moonblade']);
+
+    // At 30 feet a handaxe flies with disadvantage: the better weapon walks up instead.
+    const handaxe = {
+      ...{ ...equippedWeapons[0], id: 'handaxe', name: 'Handaxe', normalRange: 20, longRange: 60 },
+      ...{ rangedWeapon: false, meleeWeapon: true },
+    };
+    equippedWeapons = [equippedWeapons[1], handaxe];
+    map.entities[1].x = 6;
+    const far = await getLegalCombatActions('encounter-1', 'user-1');
+    expect(
+      far.actions.filter((action) => action.type === 'attack').map((action) => action.label),
+    ).toEqual(['Attack with Quarterstaff (move closer first)', 'Attack with Handaxe']);
   });
 
   test('does not offer Move after a full-speed entry approach reaches zero', async () => {
@@ -519,9 +541,27 @@ describe('getLegalCombatActions', () => {
       },
     ]);
     expect(result.actions.filter((action) => action.type === 'spell' && action.narrated)).toEqual([
-      { type: 'spell', label: 'Alarm', spellId: 'alarm', narrated: true },
-      { type: 'spell', label: 'Charm Person', spellId: 'charm-person', narrated: true },
-      { type: 'spell', label: 'Color Spray', spellId: 'color-spray', narrated: true },
+      {
+        type: 'spell',
+        label: 'Alarm',
+        spellId: 'alarm',
+        narrated: true,
+        refusal: 'It takes 1 minute to cast, too long for a fight.',
+      },
+      {
+        type: 'spell',
+        label: 'Charm Person',
+        spellId: 'charm-person',
+        narrated: true,
+        refusal: 'It has no rule in a fight yet.',
+      },
+      {
+        type: 'spell',
+        label: 'Color Spray',
+        spellId: 'color-spray',
+        narrated: true,
+        refusal: 'It has no rule in a fight yet.',
+      },
     ]);
     expect(labels).not.toContain('Cast a prepared spell');
     expect(labels).not.toContain('Cast Fire Bolt');

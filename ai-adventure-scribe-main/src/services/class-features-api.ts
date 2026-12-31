@@ -28,6 +28,8 @@ export interface CharacterFeatureRow {
 export interface CharacterClassFeaturesResponse {
   features: CharacterFeatureRow[];
   usesRemaining: Record<string, number>;
+  /** #2261: the counts the sheet shows, by sheet key (`rage`, `ki`, `lay_on_hands`...). */
+  counts?: Record<string, { currentUses: number; maxUses: number }>;
   /** #2261: why Arcane or Natural Recovery cannot be used now, or null. Only for its owners. */
   slotRecoveryBlocked?: string | null;
   /** #2261: what the player picked inside a feature, by feature name: Hunter's Prey, Colossus Slayer. */

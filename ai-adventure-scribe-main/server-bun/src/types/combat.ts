@@ -774,6 +774,10 @@ export interface SpellAttackInput {
   d20Rolls?: [number, number];
   /** #1233: a known Metamagic option applied to this cast; the engine spends its points. */
   metamagic?: string;
+  /** Where an area spell starts on the board. The board chose its targets (#2271). */
+  areaOrigin?: { x: number; y: number };
+  /** The foes among the targets of that area. Heightened Spell takes one of them. */
+  areaFoeIds?: string[];
 }
 
 /**
@@ -1210,6 +1214,8 @@ export interface DeathSaveResult {
   isDead: boolean;
   wasRevived: boolean;
   newCurrentHp: number;
+  /** A Halfling's natural 1 that the engine rolled again (#2327). */
+  lucky?: boolean;
 }
 
 /**

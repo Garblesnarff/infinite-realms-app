@@ -25,6 +25,7 @@ import {
   spells,
 } from '../../../../db/schema/index';
 import { THAUMATURGY_SPELL_ID } from '../../../../shared/racial-spell-ids';
+import { racialSpellsOf } from '../../../../shared/racial-spells';
 import { slugForLookup } from '../../../../shared/slug-for-lookup';
 import { canonicalSpellId, RETIRED_SPELL_ID_TO_CANONICAL } from '../../../../shared/spell-aliases';
 import { findSrdClass } from '../../../../shared/srd-class-data';
@@ -53,6 +54,35 @@ export async function spellRefResolver(): Promise<(ref: string) => string | unde
 }
 
 /**
+ * #2373: reads the refs of a comma list as spells of the catalog, each spell once, with the name
+ * that the client's catalog knows it by. A list holds names, slugs or, in an old hero, uuids. A ref
+ * that the catalog does not have stays as it is written, so no spell drops out. The key is the
+ * catalog id; `id` is that id for a name, and the slug for a slug.
+ */
+export async function spellListReader(): Promise<
+  (refs: readonly string[]) => Map<string, { id: string; name: string }>
+> {
+  const resolve = await spellRefResolver();
+  const names = new Map(
+    (await db.select({ id: spells.id, name: spells.name }).from(spells)).map((row) => [
+      row.id,
+      row.name,
+    ]),
+  );
+  return (refs) => {
+    const read = new Map<string, { id: string; name: string }>();
+    for (const ref of refs) {
+      const found = resolve(ref)?.toLowerCase() ?? ref;
+      const key = RETIRED_SPELL_ID_TO_CANONICAL[found] ?? found;
+      const name = names.get(key) ?? ref;
+      const isSlug = ref === slugForLookup(ref) && !SPELL_UUID.test(ref);
+      if (!read.has(key)) read.set(key, { id: isSlug ? ref : key, name });
+    }
+    return read;
+  };
+}
+
+/**
  * #1896: the client sends a spell outside its id map as the spell's slug ("longstrider"). Each
  * slug resolves to its `spells` row by name. A slug no row matches fails the save with a clear
  * message; it never drops out of the save.
@@ -68,6 +98,35 @@ async function resolveSpellSlugs(spellIds: readonly string[]): Promise<string[]>
     });
   }
   return spellIds.map((id) => resolve(id) as string);
+}
+
+/**
+ * #2327: the cantrips of a save that the hero's race gives, so the class list does not decide them:
+ * the fixed ones (Forest Gnome, Drow, Tiefling), and the one that a High Elf picks from the wizard
+ * list. A High Elf's pick that is on the class list too needs no exception.
+ */
+async function racialCantripIds(
+  hero: Pick<Character, 'race' | 'subrace'>,
+  classId: string,
+  spellIds: readonly string[],
+): Promise<string[]> {
+  const racial = racialSpellsOf(hero.race, hero.subrace);
+  if (!racial || spellIds.length === 0) return [];
+  const resolve = await spellRefResolver();
+  const fixed = new Set(racial.cantrips.map((slug) => resolve(slug)));
+  const ids = [...new Set(spellIds)].filter((id) => fixed.has(id));
+  if (!racial.bonusCantrips) return ids;
+  const lists = await db
+    .select({ spellId: classSpells.spellId, classId: classes.id, className: classes.name })
+    .from(classSpells)
+    .innerJoin(classes, eq(classSpells.classId, classes.id))
+    .innerJoin(spells, eq(classSpells.spellId, spells.id))
+    .where(and(inArray(classSpells.spellId, [...spellIds]), eq(spells.level, 0)));
+  const own = new Set(lists.filter((row) => row.classId === classId).map((row) => row.spellId));
+  const picks = lists.filter(
+    (row) => row.className.toLowerCase() === racial.bonusCantripSource && !own.has(row.spellId),
+  );
+  return [...ids, ...picks.slice(0, racial.bonusCantrips).map((row) => row.spellId)];
 }
 
 export class CharacterSpellService {
@@ -370,8 +429,9 @@ export class CharacterSpellService {
           code: 'BAD_REQUEST',
           message: 'Thaumaturgy is temporarily unavailable. Your saved spells were not changed.',
         });
-      if (character.race?.trim().toLowerCase() === 'tiefling')
-        racialSpellIds.add(THAUMATURGY_SPELL_ID);
+    }
+    for (const id of await racialCantripIds(character, classData.id, canonicalSpellIds)) {
+      racialSpellIds.add(id);
     }
 
     // Validate spells in batch if any were provided

@@ -3,13 +3,40 @@ import React from 'react';
 import { CampaignEndState } from './CampaignEndState';
 
 import { useOptionalCharacter } from '@/contexts/CharacterContext';
+import logger from '@/lib/logger';
+import { userDataApi, type AdventureGains } from '@/services/user-data-api';
+
+/** #2373: what the adventure gave, read when its last award is on the sheet. Null until then. */
+function useAdventureGains(sessionId: string | undefined, ready: boolean): AdventureGains | null {
+  const [gains, setGains] = React.useState<AdventureGains | null>(null);
+  React.useEffect(() => {
+    if (!sessionId || !ready) return;
+    let left = false;
+    void (async () => {
+      try {
+        const read = await userDataApi.adventureGains(sessionId);
+        if (!left) setGains(read);
+      } catch (error) {
+        // The end screen stands without them; the sheet still has the totals.
+        logger.warn('ADVENTURE_GAINS_FAILED', { error: String(error) });
+      }
+    })();
+    return () => {
+      left = true;
+    };
+  }, [sessionId, ready]);
+  return gains;
+}
 
 interface CampaignCompleteEndStateProps {
+  /** The finished session, for what the adventure gave and its chronicle. */
+  sessionId?: string;
   /** Name of the player character who finished the adventure, when known. */
   characterName?: string | null;
   /** Trusted character presentation data from the owning game route. */
   portraitUrl?: string | null;
   identity?: string | null;
+  level?: number | null;
   experience?: number | null;
   /** Campaign display name. */
   campaignName?: string | null;
@@ -28,9 +55,11 @@ interface CampaignCompleteEndStateProps {
 }
 
 export const CampaignCompleteEndState: React.FC<CampaignCompleteEndStateProps> = ({
+  sessionId,
   characterName,
   portraitUrl,
   identity,
+  level,
   experience,
   campaignName,
   summary,
@@ -61,18 +90,22 @@ export const CampaignCompleteEndState: React.FC<CampaignCompleteEndStateProps> =
       ? experience
       : (contextCharacter?.experience ?? null)
     : null;
+  const gains = useAdventureGains(sessionId, sheetRefreshed);
   return (
     <CampaignEndState
       mode="complete"
       characterName={characterName}
       portraitUrl={portraitUrl}
       identity={identity}
+      level={level}
       experience={displayExperience}
+      gains={gains}
       campaignName={campaignName}
       summary={summary}
       chooseHeroHref={chooseHeroHref}
       chooseHeroPending={chooseHeroPending}
       storyContent={storyContent}
+      sessionId={sessionId}
       characterId={characterId}
       premade={premade}
       premadeKept={premadeKept}

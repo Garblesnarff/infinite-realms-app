@@ -18,8 +18,48 @@ export function isNumericFormula(formula: string): boolean {
   return !/\b(cha|int|wis|str|dex|con|mod|modifier)\b/i.test(formula);
 }
 
+/** The highest bonus on a d20 roll: ability +5 and a doubled proficiency bonus of +12 (2014 5e). */
+const HIGHEST_D20_BONUS = 17;
+
+/**
+ * The lowest and the highest total that a player can type for a formula of dice and numbers
+ * (`1d20+4`: 5 to 24). When the dialog does not know the bonus of the roll (`bonusUnknown`), the
+ * player's own bonus has room. Null when the formula has no dice or a part that is not read here.
+ * The dialog takes no total below 1, so the lowest is at least 1.
+ */
+export function rollTotalRange(
+  formula: string,
+  bonusUnknown = false,
+): { min: number; max: number } | null {
+  let min = 0;
+  let max = 0;
+  let hasDice = false;
+  for (const part of formula.replace(/\s+/g, '').replace(/-/g, '+-').split('+')) {
+    if (part === '') continue;
+    const die = /^(-?)(\d*)d(\d+)(?:k[hl]?(\d*))?$/i.exec(part);
+    if (die) {
+      const rolled = Number(die[2] || 1);
+      const count = die[4] === undefined ? rolled : Math.min(rolled, Number(die[4] || 1));
+      const most = count * Number(die[3]);
+      hasDice = true;
+      min += die[1] ? -most : count;
+      max += die[1] ? -count : most;
+    } else if (/^-?\d+$/.test(part)) {
+      min += Number(part);
+      max += Number(part);
+    } else {
+      return null;
+    }
+  }
+  if (!hasDice || max < 1) return null;
+  if (bonusUnknown) max += HIGHEST_D20_BONUS;
+  return { min: Math.max(1, min), max };
+}
+
 export interface DialogRollFormula extends RollCalculation {
   modifierUnknown: boolean;
+  /** The request names no ability or skill ("Luck check"), so the formula has no bonus in it. */
+  bonusUnknown?: boolean;
 }
 
 const CHARACTER_MODIFIER_TYPES = new Set<RollRequest['type']>([
@@ -70,7 +110,10 @@ export function resolveDialogRollFormula(
     logger.warn('Error calculating roll with character modifiers:', error);
     // No named ability or skill: the calculator refuses, and on main the dialog
     // rolled the bare formula. "modifier unknown" would hide Roll and manual entry.
-    if (isUnnamedRoll(error)) return rawFormula(request.formula);
+    if (isUnnamedRoll(error)) {
+      const bonusUnknown = !explicitNonZeroModifier(request.formula);
+      return { ...rawFormula(request.formula), bonusUnknown };
+    }
     return explicitNonZeroModifier(request.formula)
       ? rawFormula(request.formula)
       : unknownFormula();

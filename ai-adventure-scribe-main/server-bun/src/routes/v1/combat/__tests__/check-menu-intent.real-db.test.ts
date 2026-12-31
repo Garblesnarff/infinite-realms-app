@@ -370,4 +370,39 @@ describeWithDb('Check menu chips resolve through the real route (#1635)', () => 
     expect(typeof body.result?.engineLine).toBe('string');
     expect(body.result?.engineLine).toContain('pushed');
   });
+
+  test('#2236 a typed "shove the goblin back" pushes it, on the board and in the line', async () => {
+    const [board] = await db
+      .select({ id: tacticalMaps.id, state: tacticalMaps.state })
+      .from(tacticalMaps)
+      .where(eq(tacticalMaps.sessionId, sessionId));
+    const goblinOf = (map: TacticalMap) =>
+      map.entities.find((entity) => entity.id === CHECK_MENU_TARGET_ID)!;
+    const state = board.state as TacticalMap;
+    const hero = state.entities.find((entity) => entity.id === heroId)!;
+    // The push above moved the goblin away: it stands next to the hero again.
+    Object.assign(goblinOf(state), { x: hero.x + 1, y: hero.y });
+    await db.update(tacticalMaps).set({ state }).where(eq(tacticalMaps.id, board.id));
+    await db
+      .update(combatParticipants)
+      .set({ actionUsed: false })
+      .where(eq(combatParticipants.id, heroId));
+
+    const res = await post(
+      combatCheckMenuIntentBody('shove', {
+        targetId: CHECK_MENU_TARGET_ID,
+        d20: 20,
+        shoveOutcome: 'push',
+        origin: 'typed',
+      }),
+    );
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { result?: { engineLine?: string } };
+    expect(body.result?.engineLine).toContain('is pushed 5 feet away');
+    const [after] = await db
+      .select({ state: tacticalMaps.state })
+      .from(tacticalMaps)
+      .where(eq(tacticalMaps.id, board.id));
+    expect(goblinOf(after.state as TacticalMap).x).toBe(hero.x + 2);
+  });
 });

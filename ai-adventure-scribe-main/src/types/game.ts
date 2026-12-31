@@ -89,6 +89,7 @@ export interface MessageContext {
         side: 'player' | 'npc';
         damage: number;
         label: string;
+        toOwnSide?: true;
       }>;
       participants: Array<{
         name: string;

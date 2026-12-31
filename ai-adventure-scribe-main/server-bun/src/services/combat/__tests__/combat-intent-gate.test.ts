@@ -132,7 +132,12 @@ describe('detectDeclaredAttack', () => {
 
   it('requires a damaging spell for cast intent', () => {
     expect(detectDeclaredAttack('Cast Light at the ghoul', actors)).toBeNull();
-    expect(detectDeclaredAttack('Cast Fireball at the ghoul', actors)).toBeNull();
+    expect(detectDeclaredAttack('Cast Web at the ghoul', actors)).toBeNull();
+    // #2271: Fireball is cast in a fight now, so it opens one.
+    expect(detectDeclaredAttack('Cast Fireball at the ghoul', actors)).toMatchObject({
+      attackSource: 'spell',
+      spellId: 'fireball',
+    });
     expect(detectDeclaredAttack('cast Magic Missile at the ghoul', actors)).toEqual({
       verb: 'cast Magic Missile',
       actorName: 'The Ghoul',

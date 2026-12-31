@@ -5,6 +5,7 @@ import { spellLine } from '../../../../shared/spell-lines';
 
 import type { SpellOffer } from '../../../../shared/level-up-choices';
 
+import { FightMark, FightMarkLine } from '@/components/spells/FightMark';
 import { Input } from '@/components/ui/input';
 import { getSpellById } from '@/utils/spell-lookup';
 
@@ -22,6 +23,31 @@ const facts = (name: string): string => {
     .join(' · ');
 };
 
+/** Name, one line and the facts of a spell: what a player reads to choose it. */
+export const SpellSummary: React.FC<{ name: string }> = ({ name }) => (
+  <span className="min-w-0">
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-foreground">
+      <span>{name}</span> <FightMark spell={getSpellById(name, false)} />
+    </span>
+    <span className="block text-sm text-foreground/90">
+      {spellLine(name, getSpellById(name, false)?.description)}
+    </span>
+    <span className="block text-xs text-muted-foreground">{facts(name)}</span>
+  </span>
+);
+
+export const FullSpellRule: React.FC<{ name: string; className?: string }> = ({
+  name,
+  className = '',
+}) => (
+  <details className={`text-foreground/90 ${className}`}>
+    <summary className="flex min-h-11 cursor-pointer items-center text-xs underline">
+      Full rule: {name}
+    </summary>
+    <p className="whitespace-pre-line pb-2 text-sm">{getSpellById(name)?.description}</p>
+  </details>
+);
+
 const SpellRow: React.FC<{
   spell: SpellOffer;
   picked: boolean;
@@ -37,20 +63,9 @@ const SpellRow: React.FC<{
         disabled={full && !picked}
         onChange={onToggle}
       />
-      <span className="min-w-0">
-        <span className="block text-sm font-semibold text-foreground">{spell.name}</span>
-        <span className="block text-sm text-foreground/90">
-          {spellLine(spell.name, getSpellById(spell.name, false)?.description)}
-        </span>
-        <span className="block text-xs text-muted-foreground">{facts(spell.name)}</span>
-      </span>
+      <SpellSummary name={spell.name} />
     </label>
-    <details className="pl-8 text-foreground/90">
-      <summary className="flex min-h-11 cursor-pointer items-center text-xs underline">
-        Full rule: {spell.name}
-      </summary>
-      <p className="whitespace-pre-line pb-2 text-sm">{getSpellById(spell.name)?.description}</p>
-    </details>
+    <FullSpellRule name={spell.name} className="pl-8" />
   </li>
 );
 
@@ -126,6 +141,7 @@ export const SpellPicker: React.FC<
         value={search}
         onChange={(event) => setSearch(event.target.value)}
       />
+      {found.length > 0 && <FightMarkLine className="mt-2 text-sm" />}
       {found.length === 0 && (
         <p className="mt-2 text-sm text-muted-foreground">No {noun} has that name.</p>
       )}

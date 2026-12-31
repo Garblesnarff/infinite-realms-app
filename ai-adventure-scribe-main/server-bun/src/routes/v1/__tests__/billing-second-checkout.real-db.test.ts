@@ -24,15 +24,27 @@ type OpenSession = {
   status: string;
 };
 
+const pastDueSubscription = {
+  id: 'sub_past_due',
+  status: 'past_due',
+  items: { data: [{ price: { id: PRICE_ID } }] },
+};
+
 const calls = { checkout: 0, customer: 0, list: 0 };
 const openSessions: OpenSession[] = [];
 
 class StripeMock {
   customers = {
+    retrieve: async (id: string) => ({ id }),
     create: async () => {
       calls.customer += 1;
       return { id: 'cus_new' };
     },
+  };
+  subscriptions = {
+    list: async (params: { customer: string }) => ({
+      data: params.customer === `cus_${ids['past-due']}` ? [pastDueSubscription] : [],
+    }),
   };
   checkout = {
     sessions: {
@@ -41,6 +53,10 @@ class StripeMock {
       list: async (params: { customer?: string }) => {
         calls.list += 1;
         return { data: openSessions.filter((session) => session.customer === params.customer) };
+      },
+      expire: async (id: string) => {
+        const session = openSessions.find((one) => one.id === id);
+        if (session) session.status = 'expired';
       },
       create: async (params: { customer: string }) => {
         calls.checkout += 1;
@@ -183,7 +199,7 @@ describeWithDb('a second Checkout is refused or reused (#1836)', () => {
     openSessions.splice(0, openSessions.length);
   });
 
-  test('a past_due subscription gets 409 and Stripe is not called', async () => {
+  test('a past_due subscription gets 409 and no Checkout is asked for', async () => {
     const res = await pipeline.handle(checkoutRequest('past-due'));
     expect(res.status).toBe(409);
     expect(await res.json()).toEqual({
@@ -191,7 +207,8 @@ describeWithDb('a second Checkout is refused or reused (#1836)', () => {
       code: 'PAYMENT_PAST_DUE',
     });
     expect(calls.checkout).toBe(0);
-    expect(calls.list).toBe(0);
+    // The open pages are read before the subscriptions are.
+    expect(calls.list).toBe(1);
     expect(calls.customer).toBe(0);
   });
 
@@ -200,7 +217,8 @@ describeWithDb('a second Checkout is refused or reused (#1836)', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ id: 'cs_1', url: 'https://stripe.test/cs_1' });
     expect(calls.checkout).toBe(1);
-    expect(calls.list).toBe(1);
+    // Before the new page, and again after it.
+    expect(calls.list).toBe(2);
   });
 
   test('a refunded subscription can start Checkout', async () => {
@@ -218,7 +236,7 @@ describeWithDb('a second Checkout is refused or reused (#1836)', () => {
     expect(second.status).toBe(200);
     expect(await second.json()).toEqual({ id: 'cs_1', url: 'https://stripe.test/cs_1' });
     expect(calls.checkout).toBe(1);
-    expect(calls.list).toBe(2);
+    expect(calls.list).toBe(3);
     expect(calls.customer).toBe(0);
   });
 

@@ -194,7 +194,6 @@ export function resolveAttackRules(input: AttackRuleInput): AttackRuleResolution
   // Advantage and disadvantage cancel regardless of how many sources apply.
   const advantage = hasAdvantage && !hasDisadvantage;
   const disadvantage = hasDisadvantage && !hasAdvantage;
-  const coverBonus = geometry?.cover === 1 ? 2 : geometry?.cover === 2 ? 5 : 0;
   const { attackBonus, damageBonus, ragingDamage } = styleBonuses(
     ruled,
     modifier,
@@ -210,13 +209,17 @@ export function resolveAttackRules(input: AttackRuleInput): AttackRuleResolution
     proficiencyBonus: proficiency,
     attackBonus,
     damageBonus,
-    targetAc: input.baseTargetAc + coverBonus,
+    targetAc: input.baseTargetAc + coverBonusOf(geometry?.cover),
     advantage,
     disadvantage,
     advantageSources,
     disadvantageSources,
   };
 }
+
+/** SRD 5.1: half cover gives +2 and three-quarters cover +5, to AC and to Dexterity saving throws. */
+export const coverBonusOf = (cover: 0 | 1 | 2 | 3 | null | undefined): number =>
+  cover === 1 ? 2 : cover === 2 ? 5 : 0;
 
 /**
  * Archery and Dueling on the computed path. A monster's fixed bonus is already

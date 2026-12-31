@@ -134,6 +134,7 @@ describe('useSessionStorySocket', () => {
       'tactical_action_queue',
       'tactical_degraded',
       'aoe_preview',
+      'aoe_cancelled',
       'aoe_cast',
     ];
 
@@ -431,6 +432,25 @@ describe('useSessionStorySocket reconnect (#1357)', () => {
 
     // One initial socket plus ten retries, then the hook gives up.
     expect(FakeSocket.instances).toHaveLength(11);
+  });
+
+  it('keeps trying while the sign-in service is down, no faster than every 30 s (#2313)', async () => {
+    const { useSessionStorySocket } = await import('../use-session-story-socket');
+    const { TokenRefreshTransientError } = await import('@/services/auth/TokenService');
+    mocks.mintWsTicket.mockRejectedValue(new TokenRefreshTransientError('not now', 503));
+    renderHook(() => useSessionStorySocket(sessionId, () => {}));
+    await flush();
+
+    // 1 + 2 + 4 + 8 + 16 s, then every 30 s. The old limit was ten tries.
+    await advance(31_000);
+    expect(mocks.mintWsTicket).toHaveBeenCalledTimes(6);
+    await advance(30_000 * 10);
+    expect(mocks.mintWsTicket).toHaveBeenCalledTimes(16);
+    expect(FakeSocket.instances).toHaveLength(0);
+
+    mocks.mintWsTicket.mockResolvedValue('ws-ticket-1');
+    await advance(30_000);
+    expect(FakeSocket.instances).toHaveLength(1);
   });
 
   it('does not reconnect after the cleanup close on unmount', async () => {

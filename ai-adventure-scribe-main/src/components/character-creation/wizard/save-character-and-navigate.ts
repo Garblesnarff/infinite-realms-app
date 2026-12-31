@@ -5,6 +5,7 @@
 
 import type { NavigateFunction } from 'react-router-dom';
 
+import { adventureWithHeroHref, chooseAdventureHref } from '@/features/own-hero/own-hero-links';
 import { type useToast } from '@/hooks/use-toast';
 import logger from '@/lib/logger';
 import { analytics } from '@/services/analytics';
@@ -72,7 +73,13 @@ export async function saveCharacterAndNavigate({
       });
       const targetCampaignId = savedCharacter.campaign_id || character.campaign_id;
       const starterCampaignId = searchParams.get('starterCampaign');
+      const adventure = searchParams.get('adventure');
 
+      // #2326: back to the adventure that asked for a new hero, where he is chosen.
+      if (adventure) {
+        navigate(adventureWithHeroHref(adventure, savedCharacter.id));
+        return;
+      }
       // If this is a starter campaign, navigate directly to the game
       if (starterCampaignId && targetCampaignId && savedCharacter.id) {
         navigate(
@@ -81,7 +88,7 @@ export async function saveCharacterAndNavigate({
       } else if (targetCampaignId) {
         navigate(`/app/campaigns/${targetCampaignId}/characters`);
       } else {
-        navigate('/app/characters');
+        navigate(chooseAdventureHref(savedCharacter.id));
       }
     } else {
       logger.error('Save succeeded but no ID returned');

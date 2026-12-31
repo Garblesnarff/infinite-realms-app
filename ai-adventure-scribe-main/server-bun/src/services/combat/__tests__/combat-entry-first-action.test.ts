@@ -43,6 +43,18 @@ const state = {
   ],
 };
 
+const DAGGER = {
+  id: 'inventory-dagger',
+  name: 'Dagger',
+  damageDice: '1d4',
+  damageType: 'piercing',
+  normalRange: 5,
+  magicBonus: 0,
+  finesse: true,
+  ranged: false,
+  proficient: true,
+};
+
 const deps = {
   // #1227: no slot ledger, so the first action names the spell's own level.
   remainingSpellSlots: async () => null,
@@ -53,19 +65,7 @@ const deps = {
     saveBonuses: {},
     spellIds: ['magic-missile', 'fire-bolt'],
   }),
-  listEquippedWeaponProfiles: async () => [
-    {
-      id: 'inventory-dagger',
-      name: 'Dagger',
-      damageDice: '1d4',
-      damageType: 'piercing',
-      normalRange: 5,
-      magicBonus: 0,
-      finesse: true,
-      ranged: false,
-      proficient: true,
-    },
-  ],
+  listEquippedWeaponProfiles: async () => [DAGGER],
   getActiveConditionNames: async () => [],
   loadActiveTacticalMap: async () => null,
   logger: { warn: () => {} },
@@ -669,10 +669,10 @@ describe('deriveCombatEntryFirstAction', () => {
         combatState: state,
         player: { characterId: 'character-1', name: 'Rook' },
         declaredAttack: {
-          verb: 'cast Fireball',
+          verb: 'cast Web',
           actorName: 'Professor Emil Darkwater',
           attackSource: 'spell',
-          spellId: 'fireball',
+          spellId: 'web',
         },
       },
       { ...deps, logger: { warn: (data: unknown) => warnings.push(data) } },
@@ -682,16 +682,16 @@ describe('deriveCombatEntryFirstAction', () => {
     // weapon refusal, so the entry notice can name the miss.
     expect(firstAction).toEqual({
       reason: 'declared_spell_unsupported',
-      notice: expect.stringContaining('Fireball'),
+      notice: expect.stringContaining('Web'),
       requestedWeapon: null,
-      requestedSpell: 'Fireball',
+      requestedSpell: 'Web',
       actor: 'participant-player',
       target: expect.any(String),
     });
     expect(warnings).toEqual([
       expect.objectContaining({
         msg: 'FIRST_ACTION_SPELL_REFUSED',
-        spellId: 'fireball',
+        spellId: 'web',
         participantId: 'participant-player',
         reason: 'unsupported_spell',
       }),
@@ -820,6 +820,47 @@ describe('deriveCombatEntryFirstAction', () => {
       combat_action: { action_type: 'attack' },
     });
     expect(firstAction?.roll_request).toBeDefined();
+  });
+
+  // As `candidateToProfile` builds them, the best first.
+  const swordAndAxe = [
+    { ...DAGGER, id: 'inventory-longsword', name: 'Longsword', damageDice: '1d8', finesse: false },
+    {
+      ...DAGGER,
+      id: 'inventory-handaxe',
+      name: 'Handaxe',
+      damageDice: '1d6',
+      finesse: false,
+      ranged: true,
+      meleeWeapon: true,
+      normalRange: 20,
+      longRange: 60,
+    },
+  ];
+  it.each([
+    // [the square of the target, the weapon, the feet that he walks]
+    [7, 'Longsword', 25], // 30 ft away: the throw is long, and he can walk up (#2396).
+    [5, 'Handaxe', undefined], // 20 ft: a throw at normal range.
+    [10, 'Handaxe', undefined], // 45 ft: too far to walk, so he throws.
+  ])('a typed "I attack" at square %i takes the %s', async (square, weaponName, walked) => {
+    const firstAction = await deriveCombatEntryFirstAction(
+      {
+        sessionId: 'session-1',
+        combatState: state,
+        player: { characterId: 'character-1', name: 'Rook' },
+        declaredAttack: detectDeclaredAttack('I attack Darkwater', [
+          { name: 'Professor Emil Darkwater', actorSlug: 'professor-emil-darkwater' },
+        ])!,
+      },
+      {
+        ...deps,
+        loadActiveTacticalMap: async () => openMap(square),
+        listEquippedWeaponProfiles: async () => swordAndAxe,
+        listCarriedWeaponProfiles: async () => swordAndAxe,
+      },
+    );
+    expect(firstAction).toMatchObject({ type: 'attack', weaponName });
+    expect(firstAction?.reach?.movedFeetIfApproached).toBe(walked);
   });
 
   it('does not gate a ranged attack on melee reach', async () => {

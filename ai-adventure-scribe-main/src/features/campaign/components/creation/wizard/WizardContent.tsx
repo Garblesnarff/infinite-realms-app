@@ -16,6 +16,7 @@ import ProgressIndicator from '../shared/ProgressIndicator';
 import StepNavigation from '../shared/StepNavigation';
 
 import { IRPanel } from '@/components/ui/ir-primitives';
+import { useAuth } from '@/contexts/AuthContext';
 import { useCampaign } from '@/contexts/CampaignContext';
 import { useToast } from '@/hooks/use-toast';
 import { useAutosave } from '@/hooks/useAutosave';
@@ -108,7 +109,9 @@ const WizardContent: React.FC = () => {
   // Get the component for the current step
   const CurrentStepComponent = wizardSteps[currentStep].component;
 
-  const storageKey = 'campaign-wizard-draft-v1';
+  // The draft has the name of its owner: the next person on this computer does not see it (#2313).
+  const { user } = useAuth();
+  const storageKey = `campaign-wizard-draft-v2:${user?.id}`;
   const {
     status: _status,
     restore,

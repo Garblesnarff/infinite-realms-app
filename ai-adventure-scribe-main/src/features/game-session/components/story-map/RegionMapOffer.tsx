@@ -15,11 +15,14 @@ export function RegionMapOffer({
   campaignId,
   characterId: heroFromCaller,
   fallback = null,
+  oneLine = false,
 }: {
   campaignId: string | null;
   /** #1906: the session's hero; omitted, the hero GameMainContent stored for the session. */
   characterId?: string | null;
   fallback?: React.ReactNode;
+  /** #2402: the button and the place beside each other, for the row under the story on a phone. */
+  oneLine?: boolean;
 }): React.ReactElement | null {
   const sessionHero = useSessionStoryMapCharacter();
   const characterId = heroFromCaller === undefined ? sessionHero : heroFromCaller;
@@ -37,15 +40,24 @@ export function RegionMapOffer({
   if (map.status === 'loading') return null;
   const current = map.view.current;
   return (
-    <div className="flex flex-col gap-1" data-testid="region-map-offer">
+    <div
+      className={
+        oneLine ? 'flex min-w-0 flex-1 items-center justify-between gap-3' : 'flex flex-col gap-1'
+      }
+      data-testid="region-map-offer"
+    >
       <button
         type="button"
-        className="min-h-11 self-start underline"
+        className={oneLine ? 'min-h-11 shrink-0 underline' : 'min-h-11 self-start underline'}
         onClick={(event) => openStoryMap(campaignId, event.currentTarget, characterId)}
       >
         Open region map
       </button>
-      {current && <p className="text-sm">You are at {current.name}</p>}
+      {current && (
+        <p className={oneLine ? 'min-w-0 truncate text-sm' : 'text-sm'}>
+          You are at {current.name}
+        </p>
+      )}
     </div>
   );
 }

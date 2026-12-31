@@ -8,6 +8,12 @@
  */
 
 import { getModelPricing } from './model-pricing.js';
+import {
+  PICTURES_A_DAY,
+  PREMIUM_VOICE_MINUTES_A_MONTH,
+  STORY_TURNS_A_DAY,
+} from '../../../shared/plan-features.js';
+import { VOICE_CHARS_PER_MINUTE } from '../../../shared/voice-request.js';
 import { sql } from '../lib/db.js';
 import { logger } from '../lib/logger.js';
 import { QuotaUnavailableError } from '../lib/quota-errors.js';
@@ -23,7 +29,11 @@ export const VOICE_CHARS_PER_UNIT = 100;
  * old daily caps scaled ×30, so their monthly spend ceiling is unchanged.
  * Free voice stays 0 (#2178).
  */
-const VOICE_MONTHLY_UNIT_LIMITS = { pro: 540, tester: 6000, enterprise: 60000 } as const;
+const VOICE_MONTHLY_UNIT_LIMITS = {
+  pro: (PREMIUM_VOICE_MINUTES_A_MONTH * VOICE_CHARS_PER_MINUTE) / VOICE_CHARS_PER_UNIT,
+  tester: 6000,
+  enterprise: 60000,
+} as const;
 
 /** ElevenLabs Flash/Turbo list price. cost_usd = characters * this / 1000. */
 export const ELEVENLABS_USD_PER_1K_CHARS = 0.05;
@@ -49,8 +59,20 @@ export { QuotaUnavailableError } from '../lib/quota-errors.js';
 
 /** #46: how many failed turns a player gets back each day. */
 export const OUTAGE_REFUNDS_PER_DAY = 5;
+/**
+ * #2373: a picture that did not come is never counted, so its cost needs another limit: after this
+ * many failed calls in a day no more are made for this player. One press makes at most two calls,
+ * so this is five presses that fail. A refusal without a picture costs less than one cent; a paid
+ * picture that we could not read costs up to 12 cents ($60 for a million image tokens, 2,048 a
+ * call). So one player can cost at most about $1.40 a day with nothing to show for it.
+ */
+export const FAILED_PICTURES_PER_DAY = 10;
 /** `ai_usage.provider` of those refund rows. */
 const OUTAGE_REFUND_MARK = 'outage-refund';
+
+/** A provider's token count as a whole number; missing or unreadable is 0. */
+const tokenCount = (value: number | undefined): number =>
+  value != null && Number.isFinite(value) ? Math.max(0, Math.floor(value)) : 0;
 
 export class AIUsageService {
   static async recordProviderUsage(opts: {
@@ -64,6 +86,13 @@ export class AIUsageService {
     model?: string;
     inputTokens: number;
     outputTokens: number;
+    /**
+     * The parts of `inputTokens` that the provider read from, and wrote to, its prompt
+     * cache (#2267). Both are inside `inputTokens`, not beside it. Each is priced at the
+     * model's own cache rate, or at the input rate when that rate is not known.
+     */
+    cachedInputTokens?: number;
+    cacheWriteTokens?: number;
     /**
      * The part of `outputTokens` that is image output, when the provider reports
      * it (OpenRouter: usage.completion_tokens_details.image_tokens). Priced at the
@@ -94,6 +123,22 @@ export class AIUsageService {
     }
     const inputTokens = Math.max(0, Math.floor(opts.inputTokens));
     const outputTokens = Math.max(0, Math.floor(opts.outputTokens));
+    let cacheReadTokens = tokenCount(opts.cachedInputTokens);
+    let cacheWriteTokens = tokenCount(opts.cacheWriteTokens);
+    if (cacheReadTokens + cacheWriteTokens > inputTokens) {
+      // The parts are more than the whole: the breakdown is not usable, so full price.
+      logger.warn({
+        msg: 'AI_USAGE_CACHE_TOKENS_MISMATCH',
+        provider: opts.provider,
+        model,
+        inputTokens,
+        cacheReadTokens,
+        cacheWriteTokens,
+      });
+      cacheReadTokens = 0;
+      cacheWriteTokens = 0;
+    }
+    const inputRate = pricing?.input ?? 0;
     const reportedImageOutputTokens =
       opts.imageOutputTokens == null || !Number.isFinite(opts.imageOutputTokens)
         ? null
@@ -104,7 +149,9 @@ export class AIUsageService {
     const textOutputTokens = outputTokens - pricedImageOutputTokens;
     const costUsd =
       explicitCost ??
-      (inputTokens * (pricing?.input ?? 0) +
+      ((inputTokens - cacheReadTokens - cacheWriteTokens) * inputRate +
+        cacheReadTokens * (pricing?.cacheRead ?? inputRate) +
+        cacheWriteTokens * (pricing?.cacheWrite ?? inputRate) +
         textOutputTokens * (pricing?.output ?? 0) +
         pricedImageOutputTokens * (pricing?.imageOutput ?? pricing?.output ?? 0)) /
         1_000_000;
@@ -162,16 +209,16 @@ export class AIUsageService {
       // llm_system: Background tasks like memory extraction, world building (500/day - generous for side effects)
       // image 1/day (#2510). voice 0: ElevenLabs is off; browser/Kokoro only (#2178).
       // Voice limits are in units of VOICE_CHARS_PER_UNIT characters (ceil(chars / 100) per call).
-      daily: { llm: 15, llm_system: 500, image: 1 },
+      daily: { llm: STORY_TURNS_A_DAY.free, llm_system: 500, image: PICTURES_A_DAY.free },
       monthly: { voice: 0 },
     },
     pro: {
       // Legend (#2510): 40 messages, 2 images a day; 540 voice units
       // (54,000 premium-voice characters = 60 minutes) a month (#58).
       daily: {
-        llm: 40,
+        llm: STORY_TURNS_A_DAY.pro,
         llm_system: 1000,
-        image: 2,
+        image: PICTURES_A_DAY.pro,
       },
       monthly: { voice: VOICE_MONTHLY_UNIT_LIMITS.pro },
     },
@@ -320,6 +367,8 @@ export class AIUsageService {
     usageId: number | null;
     /** Period key the consume was written under. Callers carry it to the refund/record calls so a month rollover cannot split the reservation (#1804). */
     periodStart: string;
+    /** #2373: refused because `FAILED_PICTURES_PER_DAY` pictures did not come today. */
+    failuresReached?: true;
   }> {
     const { userId, orgId, plan, type } = opts;
     const units = Math.max(1, Math.floor(opts.units ?? 1));
@@ -345,6 +394,17 @@ export class AIUsageService {
 
       const outcome = await sql.begin(async (tx) => {
         await tx`SELECT pg_advisory_xact_lock(hashtext(${lockScope}))`;
+
+        if (type === 'image') {
+          const [today] = await tx`
+            SELECT COUNT(*) AS failed FROM ai_usage
+            WHERE user_id = ${userId} AND period_start = ${pkey}
+              AND type = 'image' AND provider = ${OUTAGE_REFUND_MARK}
+          `;
+          if (Number(today?.failed) >= FAILED_PICTURES_PER_DAY) {
+            return { allowed: false, remaining: 0, usageId: null, failuresReached: true as const };
+          }
+        }
 
         // Voice is a monthly bucket (#58): the SUM counts every voice row from
         // this calendar month, including daily-shaped rows written before the
@@ -476,8 +536,9 @@ export class AIUsageService {
    * `OUTAGE_REFUNDS_PER_DAY` times for each player and day: such a call can cost us
    * model tokens, and a caller can make it fail on purpose. The refund row's
    * `provider` marks it, so key-limit refunds (`refundQuota`) are not counted and
-   * have no limit. The count and the insert run under the lock that
-   * checkQuotaAndConsume takes, so parallel requests cannot pass the limit.
+   * have no limit. A picture is always given back (#2373), and does not cost the player the
+   * refund of a message; `checkQuotaAndConsume` limits the calls. The count and the insert run
+   * under the lock that checkQuotaAndConsume takes, so parallel requests cannot pass the limit.
    * Returns false when the limit is reached and the unit stays spent.
    */
   static async refundOutage(opts: {
@@ -494,11 +555,12 @@ export class AIUsageService {
       const rows = await tx`
         INSERT INTO ai_usage (user_id, plan, type, units, period_start, provider)
         SELECT ${userId}, ${plan}, ${type}, -1, ${periodStart}, ${OUTAGE_REFUND_MARK}
-        WHERE (
+        WHERE ${type === 'image'} OR (
           SELECT COUNT(*) FROM ai_usage
           WHERE user_id = ${userId}
             AND period_start = ${periodStart}
             AND provider = ${OUTAGE_REFUND_MARK}
+            AND type <> 'image'
         ) < ${OUTAGE_REFUNDS_PER_DAY}
         RETURNING id
       `;

@@ -172,7 +172,7 @@ describe('quota when the DB is down (#2673 step 3b)', () => {
     const response = await app.handle(generateRequest('free-user-plan-down-image'));
 
     expect(response.status).toBe(503);
-    expect(await response.json()).toEqual({ error: 'Plan lookup unavailable' });
+    expect(await response.json()).toEqual({ error: 'Plan lookup unavailable', counted: false });
     expect(providerCalls).toBe(0);
   });
 

@@ -8,6 +8,7 @@ import {
 } from './embedding-service.js';
 import {
   RECALL_BUDGET_MS,
+  RECALL_EMBED_MAX_CHARS,
   recallWithBudget,
   rerankByQueryOverlap,
   rescueOverlapCandidates,
@@ -122,10 +123,42 @@ export async function attachEmbedding(
  * Embed a batch one row at a time rather than all at once: a 50-memory insert would
  * otherwise open 50 simultaneous connections to Google. Sequential is slower and nobody is
  * waiting on it. `attachEmbedding` never rejects, so neither does this.
+ *
+ * `takeUnit` counts each embedding before it starts. When it answers false, this row and the
+ * rest of the batch stay saved without a vector.
  */
-async function attachEmbeddingsInOrder(rows: Memory[]): Promise<void> {
+async function attachEmbeddingsInOrder(
+  rows: Memory[],
+  takeUnit?: () => Promise<boolean>,
+): Promise<void> {
   for (const row of rows) {
+    if (takeUnit && !(await takeUnit())) return;
     await attachEmbedding(row.id, row.content, row.sessionId ?? undefined);
+  }
+}
+
+/**
+ * Takes one background unit (`llm_system`) for one embedding. False when the day's units are
+ * spent or cannot be counted. Never throws: nobody awaits the embedding of a saved memory.
+ */
+async function takeEmbeddingUnit(userId: string, plan: string): Promise<boolean> {
+  try {
+    const { AIUsageService } = await import('./ai-usage-service.js');
+    const { allowed } = await AIUsageService.checkQuotaAndConsume({
+      userId,
+      plan,
+      type: 'llm_system',
+      units: 1,
+    });
+    if (!allowed) logger.warn({ msg: 'MEMORY_EMBEDDING_SKIPPED', userId, reason: 'quota' });
+    return allowed;
+  } catch (error) {
+    logger.warn({
+      msg: 'MEMORY_EMBEDDING_SKIPPED',
+      userId,
+      reason: error instanceof Error ? error.message : String(error),
+    });
+    return false;
   }
 }
 
@@ -234,7 +267,15 @@ export class MemoryService {
     return rows.length > 0;
   }
 
-  static async insert(records: NewMemory[], userId: string) {
+  /**
+   * `countEmbeddings` is for a write that a client starts: each embedding then takes one
+   * background unit of that plan. The server's own writes are bounded by the work that makes them.
+   */
+  static async insert(
+    records: NewMemory[],
+    userId: string,
+    { countEmbeddings }: { countEmbeddings?: { plan: string } } = {},
+  ) {
     if (records.length === 0) return [];
 
     // ⚡ Bolt: Batch ownership verification to avoid N+1 queries.
@@ -255,10 +296,12 @@ export class MemoryService {
     }
 
     // Run verification for all unique IDs in parallel
+    const sessionCampaigns = new Map<string, string | null>();
     await Promise.all([
-      ...Array.from(uniqueSessionIds).map((sessionId) =>
-        SessionService.getSessionById(sessionId, userId),
-      ),
+      ...Array.from(uniqueSessionIds).map(async (sessionId) => {
+        const session = await SessionService.getSessionById(sessionId, userId);
+        sessionCampaigns.set(sessionId, session.campaignId);
+      }),
       ...Array.from(uniqueCampaignIds).map(async (campaignId) => {
         const campaign = await CampaignService.getById(campaignId, userId);
         if (!campaign) {
@@ -268,7 +311,15 @@ export class MemoryService {
     ]);
 
     // #2177: prose that an engine fact overrules is saved as superseded.
-    const checked = await markContradictingMemories(records, userId);
+    // A memory of a session belongs to that session's campaign, whatever campaign it names.
+    const checked = await markContradictingMemories(
+      records.map((record) =>
+        record.sessionId
+          ? { ...record, campaignId: sessionCampaigns.get(record.sessionId) }
+          : record,
+      ),
+      userId,
+    );
     const { rows, fresh }: { rows: Array<Memory | StoredMemory>; fresh: Memory[] } = checked.some(
       isInitialMemory,
     )
@@ -283,7 +334,10 @@ export class MemoryService {
     // voided so it can never be awaited by accident and can never surface as an unhandled
     // rejection — see attachEmbedding above for why this is not a bug to be "fixed" by
     // awaiting it.
-    void attachEmbeddingsInOrder(fresh);
+    void attachEmbeddingsInOrder(
+      fresh,
+      countEmbeddings && (() => takeEmbeddingUnit(userId, countEmbeddings.plan)),
+    );
 
     return rows;
   }
@@ -348,7 +402,13 @@ export class MemoryService {
       },
     });
     if (!memory) throw new NotFoundError('Memory', memoryId);
-    await this.verifyRecordOwnership(memory, userId);
+    try {
+      await this.verifyRecordOwnership(memory, userId);
+    } catch (error) {
+      // Another user's memory reads as a missing one.
+      if (error instanceof NotFoundError) throw new NotFoundError('Memory', memoryId);
+      throw error;
+    }
     return memory;
   }
 
@@ -388,7 +448,7 @@ export class MemoryService {
     if (!query.trim()) {
       return loadImportant();
     }
-    // 30 embeds per user per minute. Over the cap we still return importance,
+    // 30 embeds per user per minute, and a cap for each day. Over a cap we still return importance,
     // and we never answer 402 or 429 — a DM turn must not fail because of recall.
     if (!takeRecallSlot(userId)) {
       logger.warn({ msg: 'MEMORY_RECALL_FALLBACK', sessionId, error: 'rate_limit' });
@@ -408,7 +468,7 @@ export class MemoryService {
           throw new Error('memory_recall_budget');
         }
         const embedded = await generateEmbeddingDetailed(
-          query,
+          query.slice(0, RECALL_EMBED_MAX_CHARS),
           'RETRIEVAL_QUERY',
           AbortSignal.timeout(Math.max(1, remaining)),
         );

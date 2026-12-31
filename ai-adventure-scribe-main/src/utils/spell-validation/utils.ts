@@ -129,9 +129,13 @@ export async function getEnhancedSpellcastingInfo(
 }
 
 /**
- * Get spell validation rules summary for UI display
+ * Get spell validation rules summary for UI display.
+ * `prepares`: how many spells this hero can prepare, with the ability modifier.
  */
-export function getSpellValidationRules(characterClass: CharacterClass): string[] {
+export function getSpellValidationRules(
+  characterClass: CharacterClass,
+  prepares?: number,
+): string[] {
   const spellcastingInfo = getSpellcastingInfo(characterClass);
 
   if (!spellcastingInfo) {
@@ -152,7 +156,9 @@ export function getSpellValidationRules(characterClass: CharacterClass): string[
     );
   }
 
-  if (spellcastingInfo.spellsPrepared) {
+  if (prepares !== undefined) {
+    rules.push(`Can prepare ${prepares} spell${prepares === 1 ? '' : 's'}.`);
+  } else if (spellcastingInfo.spellsPrepared) {
     rules.push(
       `Can prepare ${spellcastingInfo.spellsPrepared} spell${spellcastingInfo.spellsPrepared > 1 ? 's' : ''} (minimum 1).`,
     );

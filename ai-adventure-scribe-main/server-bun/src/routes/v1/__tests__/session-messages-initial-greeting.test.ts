@@ -146,4 +146,20 @@ describe('POST /v1/sessions/:id/messages — opening scene (#2379)', () => {
     );
     expect((row?.context as { previously_on?: unknown }).previously_on).toBe(true);
   });
+
+  it('accepts the recap and the opening scene in the one save of a later session (#2320)', async () => {
+    const response = await post([
+      previouslyOnWireBody(PREVIOUSLY_ON_IDS[0]),
+      initialGreetingWireBody(INITIAL_GREETING_IDS[0]),
+    ]);
+
+    expect(response.status).toBe(200);
+    expect(saved).toHaveLength(1);
+    expect(saved[0]?.map(({ id, message }) => ({ id, message }))).toEqual([
+      { id: PREVIOUSLY_ON_IDS[0], message: PREVIOUSLY_ON_TEXT },
+      { id: INITIAL_GREETING_IDS[0], message: INITIAL_GREETING_TEXT },
+    ]);
+    expect(saved[0]?.[0]?.context).toMatchObject({ previously_on: true });
+    expect(saved[0]?.[1]?.context).toMatchObject({ initial_greeting: true });
+  });
 });

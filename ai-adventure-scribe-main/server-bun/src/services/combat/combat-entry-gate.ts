@@ -505,6 +505,7 @@ export interface CombatEntryStartParticipant {
   turnOrder?: number;
   /** Stored attack profile; carries the bestiary `displayName` (#2398). */
   monsterAttack?: unknown;
+  status?: { isConscious: boolean };
 }
 
 export interface CombatEntryStartResult {
@@ -839,7 +840,9 @@ export async function seatCombatEntry(
 
     let firstAction: CombatEntryFirstAction | undefined;
     let firstActionRefusal: CombatEntryFirstActionRefusal | undefined;
-    if (declaredAttack && deps.deriveFirstAction) {
+    // #2359: a hero who is down cannot make the attack he declared; his turn is a death save.
+    const heroIsDown = playerParticipant?.status?.isConscious === false;
+    if (declaredAttack && deps.deriveFirstAction && !heroIsDown) {
       try {
         const derived = await deps.deriveFirstAction({
           sessionId,

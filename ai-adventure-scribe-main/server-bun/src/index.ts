@@ -21,6 +21,14 @@ const app = createApp();
 const PORT = Number(process.env.PORT || 8888);
 const GRACEFUL_SHUTDOWN_TIMEOUT_MS = 5000;
 
+/**
+ * #2354: a connection on which nothing is sent for this long is closed, also while a handler still
+ * works on its answer. A DM turn sends nothing before the storyteller's first word, so Elysia's
+ * default of 30 s cut slow turns. Longer than the page's own wait for a turn (90 s) and than one
+ * picture or voice call (120 s); Bun's maximum is 255.
+ */
+const IDLE_TIMEOUT_SECONDS = 150;
+
 // Graceful shutdown handler
 let shutdownPromise: Promise<void> | undefined;
 
@@ -98,15 +106,17 @@ await validateConfiguredModels();
 const IS_STANDBY = process.env.IR_STANDBY === '1';
 
 // Start server
-app.listen({ port: PORT, reusePort: true }, () => {
+app.listen({ port: PORT, reusePort: true, idleTimeout: IDLE_TIMEOUT_SECONDS }, () => {
   logger.info({
     msg: `InfiniteRealms Elysia server listening on http://localhost:${PORT}`,
     port: PORT,
     env: process.env.NODE_ENV || 'development',
   });
-  logger.info({
-    msg: `Swagger documentation available at http://localhost:${PORT}/swagger`,
-  });
+  if (process.env.NODE_ENV !== 'production') {
+    logger.info({
+      msg: `Swagger documentation available at http://localhost:${PORT}/swagger`,
+    });
+  }
   logAlertingConfiguration();
   if (IS_STANDBY) {
     logger.info({ msg: 'Standby process (deploy handoff): background sweeps not started' });

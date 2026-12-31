@@ -11,8 +11,10 @@
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { and, desc, eq, exists, or } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/pg-core';
 
 import { verifyEncounterAccess } from './data-access.js';
+import { withRacialDefenses } from './resistance-resolver.js';
 import { db } from '../../../../db/client';
 import {
   combatParticipants,
@@ -38,44 +40,60 @@ import type {
 export async function getParticipantWithFullContext(
   participantId: string,
   encounterId: string,
-  userId?: string
-): Promise<{ participant: CombatParticipant; status: CombatParticipantStatus; currentRound: number }> {
+  userId?: string,
+): Promise<{
+  participant: CombatParticipant;
+  status: CombatParticipantStatus;
+  currentRound: number;
+}> {
+  const hero = alias(characters, 'participant_hero');
   const [result] = await (db as any)
     .select({
       participant: combatParticipants,
       status: combatParticipantStatus,
       currentRound: combatEncounters.currentRound,
+      hero: { race: hero.race, subrace: hero.subrace },
     })
     .from(combatParticipants)
-    .innerJoin(combatParticipantStatus, eq(combatParticipantStatus.participantId, combatParticipants.id))
+    .innerJoin(
+      combatParticipantStatus,
+      eq(combatParticipantStatus.participantId, combatParticipants.id),
+    )
     .innerJoin(combatEncounters, eq(combatParticipants.encounterId, combatEncounters.id))
-    .where(and(
-      eq(combatParticipants.id, participantId),
-      eq(combatParticipants.encounterId, encounterId),
-      userId
-        ? exists(
-            db.select()
-              .from(gameSessions)
-              .leftJoin(campaigns, eq(gameSessions.campaignId, campaigns.id))
-              .leftJoin(characters, eq(gameSessions.characterId, characters.id))
-              .where(and(
-                eq(gameSessions.id, combatEncounters.sessionId),
-                or(
-                  eq(campaigns.userId, userId),
-                  eq(characters.userId, userId),
-                  eq(characters.ownerId, userId)
-                )
-              ))
-          )
-        : undefined
-    ))
+    .leftJoin(hero, eq(combatParticipants.characterId, hero.id))
+    .where(
+      and(
+        eq(combatParticipants.id, participantId),
+        eq(combatParticipants.encounterId, encounterId),
+        userId
+          ? exists(
+              db
+                .select()
+                .from(gameSessions)
+                .leftJoin(campaigns, eq(gameSessions.campaignId, campaigns.id))
+                .leftJoin(characters, eq(gameSessions.characterId, characters.id))
+                .where(
+                  and(
+                    eq(gameSessions.id, combatEncounters.sessionId),
+                    or(
+                      eq(campaigns.userId, userId),
+                      eq(characters.userId, userId),
+                      eq(characters.ownerId, userId),
+                    ),
+                  ),
+                ),
+            )
+          : undefined,
+      ),
+    )
     .limit(1);
 
   if (!result) {
     throw new NotFoundError('Participant', participantId);
   }
 
-  return result;
+  const { hero: race, ...context } = result;
+  return { ...context, participant: withRacialDefenses(context.participant, race) };
 }
 
 /**
@@ -84,7 +102,7 @@ export async function getParticipantWithFullContext(
  */
 export async function getParticipantStatusScoped(
   participantId: string,
-  userId?: string
+  userId?: string,
 ): Promise<{ encounterId: string; status: CombatParticipantStatus | null } | null> {
   if (userId) {
     const [scopedParticipant] = await (db as any)
@@ -93,19 +111,24 @@ export async function getParticipantStatusScoped(
         status: combatParticipantStatus,
       })
       .from(combatParticipants)
-      .leftJoin(combatParticipantStatus, eq(combatParticipantStatus.participantId, combatParticipants.id))
+      .leftJoin(
+        combatParticipantStatus,
+        eq(combatParticipantStatus.participantId, combatParticipants.id),
+      )
       .innerJoin(combatEncounters, eq(combatParticipants.encounterId, combatEncounters.id))
       .innerJoin(gameSessions, eq(combatEncounters.sessionId, gameSessions.id))
       .leftJoin(campaigns, eq(gameSessions.campaignId, campaigns.id))
       .leftJoin(characters, eq(gameSessions.characterId, characters.id))
-      .where(and(
-        eq(combatParticipants.id, participantId),
-        or(
-          eq(campaigns.userId, userId),
-          eq(characters.userId, userId),
-          eq(characters.ownerId, userId)
-        )
-      ))
+      .where(
+        and(
+          eq(combatParticipants.id, participantId),
+          or(
+            eq(campaigns.userId, userId),
+            eq(characters.userId, userId),
+            eq(characters.ownerId, userId),
+          ),
+        ),
+      )
       .limit(1);
 
     if (!scopedParticipant) {
@@ -143,7 +166,7 @@ export async function getDamageLog(
   encounterId: string,
   participantId?: string,
   round?: number,
-  userId?: string
+  userId?: string,
 ): Promise<CombatDamageLog[]> {
   const conditions = [eq(combatDamageLog.encounterId, encounterId)];
 
@@ -163,14 +186,16 @@ export async function getDamageLog(
       .innerJoin(gameSessions, eq(combatEncounters.sessionId, gameSessions.id))
       .leftJoin(campaigns, eq(gameSessions.campaignId, campaigns.id))
       .leftJoin(characters, eq(gameSessions.characterId, characters.id))
-      .where(and(
-        ...conditions,
-        or(
-          eq(campaigns.userId, userId),
-          eq(characters.userId, userId),
-          eq(characters.ownerId, userId)
-        )
-      ))
+      .where(
+        and(
+          ...conditions,
+          or(
+            eq(campaigns.userId, userId),
+            eq(characters.userId, userId),
+            eq(characters.ownerId, userId),
+          ),
+        ),
+      )
       .orderBy(desc(combatDamageLog.createdAt));
 
     // If results are empty, verify encounter access to maintain standard error behavior (masking)
@@ -194,7 +219,7 @@ export async function getDamageLog(
  */
 export async function getParticipantStatus(
   participantId: string,
-  userId?: string
+  userId?: string,
 ): Promise<CombatParticipantStatus | null> {
   const participant = await getParticipantStatusScoped(participantId, userId);
 
@@ -211,7 +236,7 @@ export async function getParticipantStatus(
 export async function initializeParticipantStatus(
   participantId: string,
   maxHp: number,
-  currentHp?: number
+  currentHp?: number,
 ): Promise<CombatParticipantStatus> {
   const [status] = await db
     .insert(combatParticipantStatus)

@@ -16,6 +16,7 @@ import { userDataApi } from '@/services/user-data-api';
 
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'user-1' } }),
+  useOptionalAuth: () => ({ user: { id: 'user-1' } }),
 }));
 
 vi.mock('@/hooks/use-toast', () => ({
@@ -123,6 +124,21 @@ describe('CharacterSelectionModal — empty campaign falls back to the account r
     vi.clearAllMocks();
     api.listSessions.mockResolvedValue([]);
     api.listStarterCharacterTemplates.mockResolvedValue([]);
+  });
+
+  it('a dead hero is grey, says why, and there is a way to a new one (#2326)', async () => {
+    const dead = { ...makeCharacter(1), character_stats: { vital_state: 'dead' } };
+    api.listCharacters.mockResolvedValue([dead]);
+    renderPicker();
+
+    const card = await screen.findByRole('button', { name: /Hero 1.*, fallen/ });
+    expect(card).toHaveAttribute('aria-disabled', 'true');
+    expect(card).toHaveTextContent('Fallen');
+    fireEvent.click(card);
+    expect(screen.queryByTestId('game-page')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create a New Character' }));
+    expect(await screen.findByTestId('create-page')).toHaveTextContent(`campaign=${CAMPAIGN_ID}`);
   });
 
   it('shows the whole account roster with "Use here" when no character is bound to the campaign', async () => {

@@ -4,6 +4,7 @@ import React from 'react';
 import type { Spell } from '@/types/character';
 
 import { SpellCard } from '@/components/character-creation/steps/advanced-spellcasting/SpellCard';
+import { FightMarkLine } from '@/components/spells/FightMark';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { TabsContent } from '@/components/ui/tabs';
@@ -35,8 +36,8 @@ export const PreparationTab: React.FC<PreparationTabProps> = ({
         </CardTitle>
         <p className="text-sm text-muted-foreground">
           {/* #212 QA-043: "Choose 1 spell" not "Choose 1 spells". */}
-          Choose {maxPreparedSpells} spell{maxPreparedSpells === 1 ? '' : 's'} to prepare.
-          You can change your prepared spells after a long rest.
+          Choose {maxPreparedSpells} spell{maxPreparedSpells === 1 ? '' : 's'} to prepare. You can
+          change your prepared spells after a long rest.
         </p>
       </CardHeader>
       <CardContent>
@@ -47,7 +48,7 @@ export const PreparationTab: React.FC<PreparationTabProps> = ({
               {preparedSpells.length} / {maxPreparedSpells}
             </Badge>
           </div>
-          <div className="w-full bg-secondary rounded-full h-2 mt-2">
+          <div className="w-full bg-muted rounded-full h-2 mt-2">
             <div
               className="bg-primary h-2 rounded-full transition-all"
               style={{ width: `${(preparedSpells.length / maxPreparedSpells) * 100}%` }}
@@ -55,12 +56,15 @@ export const PreparationTab: React.FC<PreparationTabProps> = ({
           </div>
         </div>
 
+        <FightMarkLine className="mb-3 text-sm" />
         <div className="space-y-3 max-h-96 overflow-y-auto">
           {availableSpells.map((spell) => (
             <SpellCard
               key={spell.id}
               spell={spell}
-              isSelected={preparedSpells.includes(spell.id) || alwaysPreparedSpells.includes(spell.name)}
+              isSelected={
+                preparedSpells.includes(spell.id) || alwaysPreparedSpells.includes(spell.name)
+              }
               alwaysPrepared={alwaysPreparedSpells.includes(spell.name)}
               onSelectionChange={handleSpellPreparation}
               disabled={

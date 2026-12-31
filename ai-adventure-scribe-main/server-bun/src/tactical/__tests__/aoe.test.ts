@@ -81,7 +81,7 @@ describe('AoE cell geometry', () => {
   test('uses the same exact cells for sphere, cone, cube, and line targeting', () => {
     const state = map();
     const sphere = getAoECells(state, 'sphere', { x: 3, y: 3 }, { radiusFeet: 5 });
-    const cube = getAoECells(state, 'cube', { x: 3, y: 3 }, { sizeFeet: 10 });
+    const cube = getAoECells(state, 'cube', { x: 3, y: 3 }, { sizeFeet: 15 });
     const cone = getAoECells(
       state,
       'cone',
@@ -117,7 +117,9 @@ describe('AoE cell geometry', () => {
     const spell = getSpellById('thunderwave');
     expect(spell?.areaOfEffect).toEqual({ shape: 'cube', sizeFeet: 15 });
     expect(spell?.forcedMove).toEqual({ distanceFeet: 10, direction: 'away' });
-    const cast = calculateAoECast(state, 'caster', spell!.areaOfEffect!, { x: 1, y: 3 }, null);
+    // SRD 5.1: the caster is on a face of the cube, so the spell has a direction (#2262).
+    const east = { x: 1, y: 0 };
+    const cast = calculateAoECast(state, 'caster', spell!.areaOfEffect!, { x: 1, y: 3 }, east);
     expect(cast.geometry).toMatchObject({ shape: 'cube', sizeFeet: 15, origin: { x: 1, y: 3 } });
     expect(cast.targets.map((target) => target.id)).toEqual(['imp-a', 'imp-b']);
     state.entities = state.entities.filter((entity) => entity.id !== 'imp-b');

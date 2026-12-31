@@ -22,11 +22,20 @@ const ClassFeatureSelection: React.FC = () => {
   const character = state.character;
   const currentClass = character?.class as CharacterClass | undefined;
 
-  const [selectedFeatures, setSelectedFeatures] = useState<Record<string, string>>({});
-
   // Get class features that require choices
   const featuresWithChoices =
     currentClass?.classFeatures.filter((feature) => feature.choices) || [];
+
+  // #2413: a choice with one option is taken for the player, who only reads it.
+  const forced = Object.fromEntries(
+    featuresWithChoices.flatMap((feature) =>
+      feature.choices?.options.length === 1 ? [[feature.id, feature.choices.options[0]]] : [],
+    ),
+  );
+  const nothingToPick =
+    featuresWithChoices.length > 0 && featuresWithChoices.every((feature) => forced[feature.id]);
+
+  const [selectedFeatures, setSelectedFeatures] = useState<Record<string, string>>(forced);
 
   // Note: No early returns before hooks to satisfy rules-of-hooks
 
@@ -79,6 +88,8 @@ const ClassFeatureSelection: React.FC = () => {
       },
     });
 
+    if (nothingToPick) return;
+
     toast({
       title: 'Class Features Selected',
       description: 'Your level 1 class features have been applied.',
@@ -124,9 +135,13 @@ const ClassFeatureSelection: React.FC = () => {
   ) : (
     <div className="space-y-6">
       <div className="text-center">
-        <h2 className="text-3xl font-bold mb-2">Choose Class Features</h2>
+        <h2 className="text-3xl font-bold mb-2">
+          {nothingToPick ? 'Your Class Features' : 'Choose Class Features'}
+        </h2>
         <p className="text-muted-foreground">
-          Select your {currentClass?.name} specializations and abilities
+          {nothingToPick
+            ? `Read what your ${currentClass?.name} gets, then go on.`
+            : `Select your ${currentClass?.name} specializations and abilities`}
         </p>
       </div>
 
@@ -146,7 +161,7 @@ const ClassFeatureSelection: React.FC = () => {
       ))}
 
       {/* Selection Summary */}
-      {Object.keys(selectedFeatures).length > 0 && (
+      {!nothingToPick && Object.keys(selectedFeatures).length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle>Selected Features</CardTitle>

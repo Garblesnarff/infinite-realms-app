@@ -8,10 +8,10 @@ import { Helmet } from 'react-helmet-async';
 import { Link } from 'react-router-dom';
 
 import { FAQSection } from '@/components/launch/FAQSection';
-import { PricingSection } from '@/components/launch/PricingSection';
+import { PricingSection, type PricingViewer } from '@/components/launch/PricingSection';
 import { launchPageContent } from '@/data/launchPageContent';
 
-const PricingPage: React.FC<{ canUpgrade?: boolean }> = ({ canUpgrade }) => (
+const PricingPage: React.FC<{ viewer?: PricingViewer }> = ({ viewer }) => (
   <div className="ir-table-walnut ir-app min-h-screen text-foreground">
     <Helmet>
       <title>Pricing | Infinite Realms</title>
@@ -35,7 +35,7 @@ const PricingPage: React.FC<{ canUpgrade?: boolean }> = ({ canUpgrade }) => (
       </Link>
     </header>
     <main id="main-content" tabIndex={-1}>
-      <PricingSection canUpgrade={canUpgrade} />
+      <PricingSection viewer={viewer} />
       <div id="faq">
         <FAQSection />
       </div>

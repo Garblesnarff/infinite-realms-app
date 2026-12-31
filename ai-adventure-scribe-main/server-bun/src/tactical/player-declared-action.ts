@@ -331,11 +331,19 @@ function groundPlayerDeclaredStrike(
       awaitingTarget: false,
     };
   }
-  const cone = spell.areaOfEffect?.shape === 'cone';
-  if (spell.areaOfEffect && !cone) return null;
+  // An area that starts at the hero is aimed in a direction; a burst is aimed at a point (#2271).
+  const aimed = !!spell.areaOfEffect && /^self\b/i.test(spell.range.trim());
+  const burst = !!spell.areaOfEffect && !aimed;
   const modelCast = response.combat_actions.find(
     (a) => a.actor_id === actor.id && a.action_type === 'cast_spell' && a.spell_id === spell.id,
   );
+  if (burst && !modelDeclaredAttack) return null;
+  // The model's own point can take in more foes than the one that the player named.
+  const point = !burst
+    ? null
+    : modelCast && 'origin' in modelCast
+      ? modelCast.origin
+      : target && { x: target.x, y: target.y };
   const slotLevel =
     spell.level === 0 ? null : (splitTargets?.slotLevel ?? modelCast?.slot_level ?? spell.level);
   const compass = /\b(north(?:east|west)?|south(?:east|west)?|east|west)\b/i
@@ -343,24 +351,24 @@ function groundPlayerDeclaredStrike(
     .toLowerCase();
   const direction = target
     ? { x: target.x - actor.x, y: target.y - actor.y }
-    : cone && compass
+    : aimed && compass
       ? {
           x: compass.includes('east') ? 1 : compass.includes('west') ? -1 : 0,
           y: compass.includes('north') ? -1 : compass.includes('south') ? 1 : 0,
         }
       : null;
-  if ((!cone && !target) || (cone && (!direction || (!direction.x && !direction.y)))) {
+  if ((!aimed && !target && !point) || (aimed && (!direction || (!direction.x && !direction.y)))) {
     return requestPlayerAim(response);
   }
-  if (!cone && !modelDeclaredAttack && !besideHeal) return null;
-  const action: DMCombatAction = cone
+  if (!spell.areaOfEffect && !modelDeclaredAttack && !besideHeal) return null;
+  const action: DMCombatAction = spell.areaOfEffect
     ? {
         actor_id: actor.id,
         action_type: 'cast_spell',
         spell_id: spell.id,
         slot_level: slotLevel,
-        origin: { x: actor.x, y: actor.y },
-        direction,
+        origin: point ?? { x: actor.x, y: actor.y },
+        direction: burst ? null : direction,
       }
     : {
         actor_id: actor.id,

@@ -54,11 +54,20 @@ export async function getCombatDamageSummary(
     getDamageLog(encounterId),
     CombatEncounterService.getCombatState(encounterId, userId),
   ]);
+  const typeById = new Map(
+    combat.participants.map((participant) => [participant.id, participant.participantType]),
+  );
+  const isPlayer = (id: string | null): boolean => typeById.get(id ?? '') === 'player';
+  // #2373: a hero in his own Fireball. An "npc" can be a friend, so among them only a creature that
+  // hits itself counts.
+  const isToOwnSide = (log: (typeof logs)[number]): boolean =>
+    log.sourceParticipantId === log.participantId ||
+    (isPlayer(log.sourceParticipantId) && isPlayer(log.participantId));
   const dealt = new Map<string, number>();
   const taken = new Map<string, number>();
   for (const log of logs) {
     taken.set(log.participantId, (taken.get(log.participantId) ?? 0) + log.damageAmount);
-    if (log.sourceParticipantId) {
+    if (log.sourceParticipantId && !isToOwnSide(log)) {
       dealt.set(
         log.sourceParticipantId,
         (dealt.get(log.sourceParticipantId) ?? 0) + log.damageAmount,
@@ -76,16 +85,11 @@ export async function getCombatDamageSummary(
       status: summaryStatus(participant.vitalState),
     }),
   );
-  const sideById = new Map(
-    combat.participants.map((participant) => [participant.id, participant.participantType]),
-  );
   // #2133: the log comes newest first; the card tells the fight in the order it happened.
   const events = [...logs].reverse().map((log) => ({
     round: log.roundNumber,
-    side:
-      sideById.get(log.sourceParticipantId ?? '') === 'player'
-        ? ('player' as const)
-        : ('npc' as const),
+    side: isPlayer(log.sourceParticipantId) ? ('player' as const) : ('npc' as const),
+    toOwnSide: isToOwnSide(log),
     damage: log.damageAmount,
   }));
   const totaled = summarizeCombatDamageEvents(events, combat.encounter.currentRound ?? 1);

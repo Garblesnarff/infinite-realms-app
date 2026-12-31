@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 import { EndSessionButton } from './EndSessionButton';
+import { StoryEndedContext } from './story-ended-context';
 
 import {
   DEFAULT_TABLE_SETTINGS,
@@ -57,10 +58,28 @@ it('asks before ending when Confirm before leaving is on, and Cancel stays in th
   );
   fireEvent.click(screen.getByRole('button', { name: 'End session' }));
   expect(await screen.findByText('End this session? Your game is saved.')).toBeInTheDocument();
+  // #2383: it says where the story is.
+  expect(screen.getByText(/“Continue your story” in your adventures/)).toBeInTheDocument();
   expect(mocks.complete).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
   expect(mocks.complete).not.toHaveBeenCalled();
   expect(mocks.navigate).not.toHaveBeenCalled();
+});
+
+it('promises no next day on the last page of a finished one-shot (#2383)', async () => {
+  render(
+    <StoryEndedContext.Provider value={true}>
+      <EndSessionButton
+        sessionId="session"
+        campaignId="campaign"
+        characterId="hero"
+        starterCampaignId="starter"
+      />
+    </StoryEndedContext.Provider>,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'End session' }));
+  expect(await screen.findByText('Cancel keeps you in this session.')).toBeInTheDocument();
+  expect(screen.queryByText(/Continue your story/)).toBeNull();
 });
 
 it('ends immediately when Confirm before leaving is off', async () => {

@@ -17,7 +17,7 @@ const buttonVariants = cva(
         ghost: 'border-transparent hover:bg-accent hover:text-accent-foreground',
         link: 'border-transparent text-primary underline-offset-4 hover:underline',
         fantasy:
-          'border-infinite-gold bg-gradient-to-r from-amber-50 to-yellow-50 text-infinite-gold hover:bg-amber-100/50 transition-all duration-300 ease-in-out hover:shadow-lg hover:-translate-y-0.5',
+          'border-infinite-gold bg-gradient-to-r from-amber-50 to-yellow-50 text-infinite-dark hover:bg-amber-100/50 transition-all duration-300 ease-in-out hover:shadow-lg hover:-translate-y-0.5',
         cosmic:
           'border-infinite-purple/30 bg-gradient-to-br from-[rgba(45,17,85,0.95)] to-[rgba(15,41,69,0.92)] text-white hover:from-[rgba(45,17,85,1)] hover:to-[rgba(15,41,69,0.98)] hover:shadow-glow-purple-lg transition-all duration-300',
         parchment:

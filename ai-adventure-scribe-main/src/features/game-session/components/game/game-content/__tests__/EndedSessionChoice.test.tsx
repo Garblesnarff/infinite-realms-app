@@ -8,14 +8,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { EndedSessionChoice, lastSceneLine } from '../EndedSessionChoice';
 
-import { userDataApi } from '@/services/user-data-api';
+import { UserDataApiRequestError, userDataApi } from '@/services/user-data-api';
 
 const navigate = vi.fn();
 vi.mock('react-router-dom', async (importOriginal) => ({
   ...(await importOriginal<Record<string, unknown>>()),
   useNavigate: () => navigate,
 }));
-vi.mock('@/services/user-data-api', () => ({
+vi.mock('@/services/user-data-api', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   userDataApi: {
     listResumableSessions: vi.fn(),
     resumeSession: vi.fn(),
@@ -119,6 +120,48 @@ describe('EndedSessionChoice (#1669)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Resume session' }));
     const list = screen.getByRole('list', { name: 'Sessions to resume' });
     expect(list).toHaveClass('max-h-[60vh]', 'overflow-y-auto');
+  });
+
+  it.each<[string, Error, string]>([
+    [
+      'the server refuses it: the sentence of the server',
+      new UserDataApiRequestError('This hero has fallen. Start a new session instead. (409)', 409, {
+        error: 'This hero has fallen. Start a new session instead.',
+      }),
+      'This hero has fallen. Start a new session instead.',
+    ],
+    [
+      'the server fails: no words of the program',
+      new UserDataApiRequestError('Failed to resume session (500)', 500, {
+        error: 'Failed to resume session',
+      }),
+      'We could not open that session. Please try again.',
+    ],
+    [
+      'no connection',
+      new TypeError('Failed to fetch'),
+      'We could not open that session. Please try again.',
+    ],
+  ])('#2320: a session cannot be resumed, %s', async (_name, error, words) => {
+    vi.mocked(userDataApi.listResumableSessions).mockResolvedValue(rows);
+    vi.mocked(userDataApi.resumeSession).mockRejectedValue(error);
+    renderChoice();
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Resume session' })).toBeEnabled(),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Resume session' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Resume session 2' }));
+    expect((await screen.findByRole('alert')).textContent).toBe(words);
+  });
+
+  it('#2320: a list that cannot be loaded says so in plain words, and a new session can start', async () => {
+    vi.mocked(userDataApi.listResumableSessions).mockRejectedValue(
+      new UserDataApiRequestError('Internal Server Error (500)', 500, {}),
+    );
+    renderChoice();
+    expect(await screen.findByText(/^We could not load this hero’s sessions\./)).toBeVisible();
+    expect(screen.queryByText(/Internal Server Error/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Start new session' })).toBeEnabled();
   });
 
   it('a missing hero shows an error line, not a silent stop', () => {

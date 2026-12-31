@@ -69,4 +69,17 @@ describe('playAudioSegment narration highlight', () => {
     await playPromise;
     expect(readNarrationHighlight()).toBeNull();
   });
+
+  it('marks the line on the screen, not the shortened words at the place of the clip (#63)', () => {
+    const { result } = renderHook(() => useVoiceAudioControl());
+    const source = { index: 2, text: 'You take 3 damage and fall.' };
+    act(() => {
+      void result.current.playAudioSegment(
+        { text: 'You take damage and fall.', audioUrl: 'blob:clip', source } as never,
+        0,
+      );
+    });
+
+    expect(readNarrationHighlight()).toEqual(source);
+  });
 });

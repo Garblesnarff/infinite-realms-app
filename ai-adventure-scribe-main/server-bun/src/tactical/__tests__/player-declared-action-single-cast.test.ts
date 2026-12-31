@@ -134,6 +134,45 @@ describe('typed cast grounding (#1391 path 5)', () => {
     expect((playerCasts[0] as any).direction).toBeTruthy();
   });
 
+  const grounded = (combat_actions: unknown[], words: string) =>
+    groundPlayerDeclaredAction(
+      response({ combat_actions: combat_actions as DMResponse['combat_actions'] }),
+      prompt,
+      words,
+    );
+  const own = (result: ReturnType<typeof grounded>) =>
+    result!.response.combat_actions.filter((action) => action.actor_id === 'rook');
+
+  test('a typed burst goes to the square of the named creature (#2271)', () => {
+    const twice = [playerCast('fireball'), playerCast('fireball')];
+    expect(own(grounded(twice, 'I cast Fireball at Goblin'))).toEqual([
+      expect.objectContaining({ spell_id: 'fireball', origin: { x: 7, y: 7 }, direction: null }),
+    ]);
+  });
+
+  test("a typed burst keeps the model's own point, and asks for an aim when there is none", () => {
+    const { target_ids: _names, ...area } = playerCast('fireball', {
+      origin: { x: 5, y: 6 },
+      direction: null,
+    });
+    expect(own(grounded([area], 'I cast Fireball between them'))).toEqual([
+      expect.objectContaining({ spell_id: 'fireball', origin: { x: 5, y: 6 } }),
+    ]);
+    const asked = grounded([playerCast('fireball')], 'I cast Fireball');
+    expect(asked?.awaitingTarget).toBe(true);
+    expect(own(asked)).toEqual([]);
+  });
+
+  test.each([
+    ['I cast Lightning Bolt at Goblin', 'lightning-bolt', { x: 6, y: 6 }],
+    ['I cast Thunderwave to the east', 'thunderwave', { x: 1, y: 0 }],
+    ['I cast Cone of Cold south', 'cone-of-cold', { x: 0, y: 1 }],
+  ])('%s: from the hero, in that direction', (words, id, direction) => {
+    expect(own(grounded([playerCast(id)], words))).toEqual([
+      expect.objectContaining({ spell_id: id, origin: { x: 1, y: 1 }, direction }),
+    ]);
+  });
+
   test('known gap (#1391 path 5): with no tactical digest, a doubled cast passes through ungrounded', () => {
     const doubled = response({
       combat_actions: [playerCast('fire-bolt'), playerCast('fire-bolt')],

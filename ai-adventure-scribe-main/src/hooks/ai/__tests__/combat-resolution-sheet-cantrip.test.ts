@@ -424,7 +424,7 @@ describe('the sheet-Cast Acid Splash in a fight (#2374, #2375)', () => {
 
   it.each([
     ['a typed cast, which names its own target', { playerInputOrigin: 'typed' }, {}],
-    ['an area spell the player list does not know', {}, { spell_id: 'fireball' }],
+    ['an area spell the player list does not know', {}, { spell_id: 'web' }],
     ['a monster casting it', {}, { actor_id: SHARD_ID }],
   ])('keeps the engine refusal for %s', async (_label, overrides, actionOverrides) => {
     resolveAoECast.mockResolvedValue(NO_AREA);

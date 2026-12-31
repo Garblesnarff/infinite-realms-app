@@ -6,6 +6,7 @@
 import { describe, expect, it, mock } from 'bun:test';
 
 const inserts: unknown[][] = [];
+const warnings: Array<Record<string, unknown>> = [];
 let failWrites = false;
 
 const sql = Object.assign(
@@ -25,11 +26,16 @@ const sql = Object.assign(
 
 mock.module('../../lib/db.js', () => ({ sql }));
 mock.module('../../lib/logger.js', () => ({
-  logger: { debug: () => {}, info: () => {}, warn: () => {}, error: () => {} },
+  logger: {
+    debug: () => {},
+    info: () => {},
+    warn: (entry: Record<string, unknown>) => warnings.push(entry),
+    error: () => {},
+  },
 }));
 
 const { AIUsageService, elevenLabsCharacterCostUsd } = await import('../ai-usage-service.js');
-const { getModelPricing, perMillionRatesFromOpenRouterPricing } =
+const { getModelPricing, perMillionRatesFromOpenRouterPricing, setFetchedModelPricing } =
   await import('../model-pricing.js');
 
 describe('image and voice dollar costs', () => {
@@ -207,5 +213,141 @@ describe('image and voice dollar costs', () => {
       }),
     ).resolves.toBeNull();
     failWrites = false;
+  });
+});
+
+describe('prompt-cache dollar costs (#2267)', () => {
+  const HAIKU = 'anthropic/claude-haiku-5.5';
+
+  /** The `pricing` objects of OpenRouter /api/v1/models on 2026-12-25. */
+  const listed = {
+    [HAIKU]: {
+      prompt: '0.0000001',
+      completion: '0.0000005',
+      input_cache_read: '0.00000001',
+      input_cache_write: '0.000000125',
+    },
+    'google/gemini-3.1-flash-lite': {
+      prompt: '0.00000025',
+      completion: '0.0000015',
+      input_cache_read: '0.000000025',
+      input_cache_write: '0.0000000833333333333333',
+    },
+    'deepseek/deepseek-v3.2-exp': { prompt: '0.00000027', completion: '0.00000041' },
+  };
+
+  const costOf = async (usage: {
+    model?: string;
+    inputTokens: number;
+    outputTokens?: number;
+    cachedInputTokens?: number;
+    cacheWriteTokens?: number;
+  }): Promise<number> => {
+    setFetchedModelPricing(
+      Object.entries(listed).map(([id, pricing]) => [
+        id,
+        perMillionRatesFromOpenRouterPricing(pricing)!,
+      ]),
+    );
+    inserts.length = 0;
+    warnings.length = 0;
+    await AIUsageService.recordProviderUsage({
+      userId: 'cache-cost-user',
+      plan: 'pro',
+      type: 'llm',
+      provider: 'openrouter',
+      model: HAIKU,
+      outputTokens: 0,
+      ...usage,
+    });
+    setFetchedModelPricing([]);
+    const row = inserts.find((values) => values.includes('cache-cost-user'))!;
+    // The stored token counts do not change: the whole input stays in input_tokens.
+    expect(row[7]).toBe(usage.inputTokens);
+    return row[10] as number;
+  };
+
+  it('prices a cached turn: 32,678 of 34,300 input tokens at the read rate', async () => {
+    const cost = await costOf({
+      inputTokens: 34_300,
+      outputTokens: 800,
+      cachedInputTokens: 32_678,
+      cacheWriteTokens: 0,
+    });
+    // 1,622 * $0.10 + 32,678 * $0.01 + 800 * $0.50, per million. It was $0.00383.
+    expect(cost).toBeCloseTo(0.00088898, 10);
+  });
+
+  it('prices the first turn: the written tokens cost more than plain input', async () => {
+    const cost = await costOf({
+      inputTokens: 33_841,
+      cachedInputTokens: 0,
+      cacheWriteTokens: 32_678,
+    });
+    // 1,163 * $0.10 + 32,678 * $0.125, per million.
+    expect(cost).toBeCloseTo(0.00420105, 10);
+  });
+
+  it('prices a turn that reads one part and writes another', async () => {
+    const cost = await costOf({
+      inputTokens: 34_000,
+      cachedInputTokens: 17_762,
+      cacheWriteTokens: 14_916,
+    });
+    expect(cost).toBeCloseTo((1_322 * 0.1 + 17_762 * 0.01 + 14_916 * 0.125) / 1_000_000, 10);
+  });
+
+  it('prices a model with no listed cache rate in full', async () => {
+    const cost = await costOf({
+      model: 'deepseek/deepseek-v3.2-exp',
+      inputTokens: 34_300,
+      cachedInputTokens: 32_678,
+      cacheWriteTokens: 1_000,
+    });
+    expect(cost).toBeCloseTo((34_300 * 0.27) / 1_000_000, 10);
+  });
+
+  it('prices an answer with no breakdown in full', async () => {
+    expect(await costOf({ inputTokens: 34_300 })).toBeCloseTo(0.00343, 10);
+    expect(warnings).toHaveLength(0);
+  });
+
+  it('prices in full, with a warning, when the parts are more than the whole', async () => {
+    const cost = await costOf({
+      inputTokens: 1_622,
+      cachedInputTokens: 32_678,
+      cacheWriteTokens: 0,
+    });
+    expect(cost).toBeCloseTo((1_622 * 0.1) / 1_000_000, 10);
+    expect(warnings).toContainEqual(
+      expect.objectContaining({ msg: 'AI_USAGE_CACHE_TOKENS_MISMATCH', cacheReadTokens: 32_678 }),
+    );
+  });
+
+  it('reads a broken count as zero', async () => {
+    const cost = await costOf({
+      inputTokens: 34_300,
+      cachedInputTokens: Number.NaN,
+      cacheWriteTokens: -5,
+    });
+    expect(cost).toBeCloseTo(0.00343, 10);
+  });
+
+  it('does not take the Gemini storage charge for the price of a written token', async () => {
+    const model = 'google/gemini-3.1-flash-lite';
+    expect(perMillionRatesFromOpenRouterPricing(listed[model])?.cacheWrite).toBeUndefined();
+    const cost = await costOf({ model, inputTokens: 10_000, cacheWriteTokens: 10_000 });
+    expect(cost).toBeCloseTo((10_000 * 0.25) / 1_000_000, 10);
+  });
+
+  it('leaves out a cache rate that the price list does not carry', () => {
+    const rates = perMillionRatesFromOpenRouterPricing({
+      prompt: '0.0000001',
+      completion: '0.0000005',
+      input_cache_read: null,
+      input_cache_write: 'n/a',
+    });
+    expect(rates?.cacheRead).toBeUndefined();
+    expect(rates?.cacheWrite).toBeUndefined();
   });
 });

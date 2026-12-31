@@ -6,6 +6,7 @@ import {
   partyHasLeftTheFight,
   stripKillSentences,
 } from '../combat-end-guard.js';
+import { FALSE_KILLS, TRUE_STORIES } from './kill-claim-corpus.js';
 
 import type { SceneEndParticipant } from '../combat-end-guard.js';
 
@@ -323,5 +324,115 @@ describe('the D5 narration: a numbered swarm, an ordinal and a pronoun (#2563)',
       swarm2,
     ]);
     expect(claims.map((claim) => claim.participantId)).toEqual(['light-eater-swarm-2']);
+  });
+});
+
+describe('two creatures with one name, a denial and "finished" (#2236)', () => {
+  const marta = participant({
+    id: 'marta',
+    name: 'Marta',
+    participantType: 'player',
+    maxHp: 12,
+    status: { currentHp: 9, isConscious: true },
+  });
+  const goblin = (number: number, currentHp: number): SceneEndParticipant =>
+    participant({
+      id: `goblin-${number}`,
+      name: `Goblin ${number}`,
+      maxHp: 7,
+      status: { currentHp, isConscious: currentHp > 0 },
+    });
+  /** Goblin 1 is dead by the engine; Goblin 2 and Goblin 12 stand. */
+  const twins = [marta, goblin(1, 0), goblin(2, 7), goblin(12, 7)];
+  const claimed = (text: string, roster = twins): string[] =>
+    findKillClaims(text, roster).map((claim) => claim.participantId);
+
+  test.each([
+    // The three sentences of Hetzner's live test (12-24, on #2253).
+    'Goblin 1 is dead.',
+    'The goblin is still on its feet.',
+    "Marta's turn is not finished, and the goblin is still on its feet.",
+    'Goblin 1 is dead, and Goblin 2 snarls.',
+    'Goblin 2 snarls as Goblin 1 drops dead.',
+    'You kill Goblin 1 before Goblin 2 can strike.',
+    'Goblin 1 crumples, lifeless, and Goblin 2 steps over the body.',
+    'Goblin 2 is not dead.',
+    "Goblin 2 isn't dead yet.",
+    'Goblin 2 is not finished.',
+    'Your blow does not kill Goblin 2.',
+    'Your axe fails to kill Goblin 2.',
+    'It is not the finishing blow, and Goblin 2 grins.',
+    'Your axe cleaves into Goblin 2, but the goblin is still on its feet.',
+    "Marta's turn is finished, and Goblin 2 lunges.",
+    'Marta finishes her swing at Goblin 2.',
+    'Goblin 2 finishes its snarl.',
+    'You finish your turn beside Goblin 2.',
+  ])('is no kill claim: %s', (text) => {
+    expect(claimed(text)).toEqual([]);
+  });
+
+  test.each<[string, string[]]>([
+    ['Goblin 2 is dead.', ['goblin-2']],
+    ['Goblin 12 is dead.', ['goblin-12']],
+    ['Goblin 1 is dead, and Goblin 2 falls dead beside it.', ['goblin-2']],
+    ['Goblins 1 and 2 are slain.', ['goblin-2']],
+    ['Goblin 2 staggers, and your blade finishes it.', ['goblin-2']],
+    ['You finish off Goblin 2.', ['goblin-2']],
+    ['Your blade sings, finishing Goblin 2.', ['goblin-2']],
+    ['Goblin 2 is finished.', ['goblin-2']],
+    ['Your axe not only slays Goblin 2 but splits its shield.', ['goblin-2']],
+    ['Goblin 2 cannot dodge the finishing blow.', ['goblin-2']],
+    ['Goblin 2 reels. It is dead.', ['goblin-2']],
+    ['Goblin 2 howls as Marta twists the blade, the final blow.', ['goblin-2']],
+  ])('is still a kill claim: %s', (text, ids) => {
+    expect(claimed(text)).toEqual(ids);
+  });
+
+  test('a shared name with no number: false only when each creature of that name lives', () => {
+    const alive = [marta, goblin(1, 7), goblin(2, 7)];
+    for (const text of ['The goblin is dead.', 'The goblin 5 feet away is dead.']) {
+      expect(claimed(text)).toEqual([]);
+      expect(claimed(text, alive)).toEqual(['goblin-1', 'goblin-2']);
+    }
+    expect(claimed('The last goblin is dead.')).toEqual(['goblin-2', 'goblin-12']);
+  });
+
+  test('a dead creature that left the list is not its living twin', () => {
+    expect(claimed('Goblin 1 is dead.', [marta, goblin(2, 7)])).toEqual([]);
+  });
+
+  describe('the sentences of the corpus', () => {
+    const ogre = participant({ id: 'ogre', name: 'Ogre' });
+    const roster = [marta, goblin(1, 0), goblin(2, 7), ogre];
+    test.each(TRUE_STORIES.map((text) => [text]))('true: %s', (text) => {
+      expect(claimed(text, roster)).toEqual([]);
+    });
+    test.each(FALSE_KILLS.map((text) => [text]))('false kill: %s', (text) => {
+      expect(claimed(text, roster)).not.toEqual([]);
+      expect(claimed(text, roster)).not.toContain('goblin-1');
+    });
+  });
+
+  test('hostile lengths do not slow it', () => {
+    for (const text of [
+      'the goblin 1 and '.repeat(500),
+      `goblin 2 is ${'not yet '.repeat(500)}dead`,
+      `Goblin 2 is ${'very '.repeat(2_000)}finished`,
+      `goblins ${'1, '.repeat(2_000)}2 are dead`,
+      `finish ${'x '.repeat(3_000)}`,
+      `finish${' '.repeat(20_000)}`,
+      `${'a'.repeat(20_000)} is`,
+      'goblin 2 is dead and '.repeat(500),
+      `goblin 2 ${'finally '.repeat(2_000)}is dead`,
+      `is ${'now '.repeat(3_000)}goblin 2`,
+      `goblin 2 has to ${'to be '.repeat(3_000)}dead`,
+      `goblin 2 not ${'to be '.repeat(3_000)}is dead`,
+      `lifeless ${' '.repeat(20_000)}goblin 2`,
+      'the last of the '.repeat(1_000) + 'goblin 2 is dead',
+    ]) {
+      const start = performance.now();
+      findKillClaims(text, twins);
+      expect(performance.now() - start).toBeLessThan(100);
+    }
   });
 });

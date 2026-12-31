@@ -111,6 +111,8 @@ interface MessageListProps {
   suppressEmptyState?: boolean;
   /** How many times the player acted on the combat bar, which adds no line of theirs (#2132). */
   barActions?: number;
+  /** #2320: the story has ended, so the choices of the last page cannot be taken. */
+  storyEnded?: boolean;
 }
 
 /**
@@ -133,6 +135,7 @@ export const MessageList: React.FC<MessageListProps> = React.memo(
     retryInFlight,
     timedOutWithPendingEntry = false,
     barActions = 0,
+    storyEnded = false,
   }) => {
     const {
       messages: savedMessages = [],
@@ -246,6 +249,7 @@ export const MessageList: React.FC<MessageListProps> = React.memo(
         >
           <MessageListContainer
             messages={messages}
+            storyEnded={storyEnded}
             messagesRef={messagesRef}
             expandedMessages={expandedMessages}
             setExpandedMessages={setExpandedMessages}

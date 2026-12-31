@@ -20,7 +20,7 @@ import { GameMainContent } from '../game-content/GameMainContent';
 import type { SpellCastHandlerRef } from '../../game/spell-cast-handler';
 import type { ChatMessage } from '@/types/game';
 
-import { PENDING_INPUT_STORAGE_KEY } from '@/services/auth/TokenService';
+import { PENDING_INPUT_STORAGE_KEY, SIGN_IN_AGAIN_EVENT } from '@/services/auth/TokenService';
 import { createPlayerMessageFromOption, parseMessageOptions } from '@/utils/parseMessageOptions';
 
 const DM_TEXT = [
@@ -40,6 +40,10 @@ const harness = vi.hoisted(() => ({
   rollRequest: null as { formula: string } | null,
 }));
 
+vi.mock('@/contexts/AuthContext', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  useOptionalAuth: () => ({ user: { id: 'user-1' } }),
+}));
 vi.mock('@/contexts/MessageContext', () => ({
   useMessageContext: () => ({
     messages: harness.messages,
@@ -245,6 +249,22 @@ describe('GameMainContent option clicks (#760)', () => {
     expect(harness.handleSendMessage).toHaveBeenCalledWith(createPlayerMessageFromOption(first));
     expect(harness.contextSend).not.toHaveBeenCalled();
     expect(composer).toHaveValue('');
+  });
+
+  it('keeps typed text with its person and game, and out of the next game (#2313)', async () => {
+    const { rerender } = render(<GameMainContent {...baseProps} />);
+    const composer = (): HTMLElement =>
+      screen.getByRole('textbox', { name: 'Describe what your character would like to do' });
+    fireEvent.change(composer(), { target: { value: 'I drink the vial' } });
+    fireEvent(window, new Event(SIGN_IN_AGAIN_EVENT));
+    expect(JSON.parse(sessionStorage.getItem(PENDING_INPUT_STORAGE_KEY) ?? 'null')).toEqual({
+      text: 'I drink the vial',
+      userId: 'user-1',
+      sessionId: 'session-760',
+    });
+
+    rerender(<GameMainContent {...baseProps} sessionId="session-761" />);
+    expect(composer()).toHaveValue('');
   });
 
   it('keeps the open roll tray when an option is clicked', async () => {

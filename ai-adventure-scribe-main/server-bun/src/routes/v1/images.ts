@@ -18,6 +18,7 @@ import { planRateLimit } from '../../middleware/rate-limit.js';
 import { requireUserAuth, resolveUser } from '../../middleware/require-user-auth.js';
 import { AIUsageService } from '../../services/ai-usage-service.js';
 import { createUpstreamModelErrorBody } from '../../services/llm-errors.js';
+import { isProviderKeyLimitError } from '../../services/llm-key-limit.js';
 import { getCircuitBreaker, CircuitOpenError } from '../../utils/circuit-breaker.js';
 
 const IMAGE_PROVIDER_TIMEOUT_MS = 120_000;
@@ -208,19 +209,64 @@ export const imageRoutes = new Elysia({ prefix: '/v1/images' })
       } catch (err) {
         logger.error({ msg: 'IMAGES_PLAN_LOOKUP_ERROR', error: err });
         set.status = 503;
-        return { error: 'Plan lookup unavailable' };
+        return { error: 'Plan lookup unavailable', counted: false };
       }
 
-      // Quota check before the provider call. The charge happens after a usable image (#2676).
-      await AIUsageService.assertUsageStoreAvailable();
-      const quota = await AIUsageService.getQuotaStatus({ userId, plan, type: 'image' });
-      if (quota.remaining < 1) {
+      // Nothing to count when no call can be made.
+      try {
+        getCircuitBreaker('images:openrouter').allowOrThrow();
+      } catch (e) {
+        if (!(e instanceof CircuitOpenError)) throw e;
+        set.status = 503;
+        set.headers['Retry-After'] = String(Math.max(1, e.retryAfterSec));
+        return { error: 'Provider temporarily unavailable', counted: false };
+      }
+      const apiKey = process.env.OPENROUTER_API_KEY;
+      if (!apiKey) {
+        set.status = 500;
+        return { error: 'Service unavailable', counted: false };
+      }
+
+      // The picture is counted before the provider call, so requests at the same time cannot pass
+      // the limit, and an answer that holds no picture has its cost on the count too.
+      const quota = await AIUsageService.checkQuotaAndConsume({
+        userId,
+        plan,
+        type: 'image',
+        units: 1,
+      });
+      if (quota.failuresReached) {
+        logger.warn({ msg: 'IMAGE_FAILURES_REACHED', userId });
+        set.status = 429;
+        return { error: 'Too many pictures failed today', counted: false };
+      }
+      if (!quota.allowed) {
         set.status = 402;
         set.headers['Retry-After'] = String(
           Math.max(1, Math.ceil((new Date(quota.resetAt).getTime() - Date.now()) / 1000)),
         );
-        return { error: 'AI quota exceeded', remaining: quota.remaining, resetAt: quota.resetAt };
+        return {
+          error: 'AI quota exceeded',
+          remaining: quota.remaining,
+          resetAt: quota.resetAt,
+          plan,
+          counted: false,
+        };
       }
+      // A picture that never came is always given back (#2676, #2373). The answer says so in
+      // `counted`, because only the server knows. A dead provider key costs nothing, so it is not
+      // one of the player's failed calls.
+      const giveBack = async (keyLimit = false): Promise<{ counted: boolean }> => {
+        const unit = { userId, plan, type: 'image' as const, periodStart: quota.periodStart };
+        try {
+          if (keyLimit) await AIUsageService.refundQuota(unit);
+          else await AIUsageService.refundOutage(unit);
+          return { counted: false };
+        } catch (error) {
+          logger.error({ msg: 'IMAGE_REFUND_FAILED', userId, error });
+          return { counted: true };
+        }
+      };
 
       // #2157/#2158: the image model is server-controlled. gemini-2.5-flash-image
       // retires on 2026-10-02; Nano Banana 2 keeps reference-image support.
@@ -230,24 +276,10 @@ export const imageRoutes = new Elysia({ prefix: '/v1/images' })
       let inputTokens = 0;
       let outputTokens = 0;
       let imageOutputTokens: number | undefined;
+      let cachedInputTokens: number | undefined;
+      let cacheWriteTokens: number | undefined;
       try {
         const breaker = getCircuitBreaker('images:openrouter');
-        try {
-          breaker.allowOrThrow();
-        } catch (e) {
-          if (e instanceof CircuitOpenError) {
-            set.status = 503;
-            set.headers['Retry-After'] = String(Math.max(1, e.retryAfterSec));
-            return { error: 'Provider temporarily unavailable' };
-          }
-          throw e;
-        }
-
-        const apiKey = process.env.OPENROUTER_API_KEY;
-        if (!apiKey) {
-          set.status = 500;
-          return { error: 'Service unavailable' };
-        }
 
         // Build message content based on whether we have reference images
         let content: any = prompt;
@@ -287,8 +319,9 @@ export const imageRoutes = new Elysia({ prefix: '/v1/images' })
           const upstreamError = createUpstreamModelErrorBody('openrouter', imageModel, status);
           logger.error({ msg: 'IMAGE_OPENROUTER_ERROR', ...upstreamError, errText });
           breaker.onFailure();
+          const given = await giveBack(isProviderKeyLimitError({ upstreamStatus: status }));
           set.status = 502;
-          return upstreamError;
+          return { ...upstreamError, ...given };
         }
 
         breaker.onSuccess();
@@ -299,6 +332,7 @@ export const imageRoutes = new Elysia({ prefix: '/v1/images' })
           usage?: {
             prompt_tokens?: number;
             completion_tokens?: number;
+            prompt_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number };
             completion_tokens_details?: { image_tokens?: number };
           };
           [k: string]: any;
@@ -308,6 +342,8 @@ export const imageRoutes = new Elysia({ prefix: '/v1/images' })
         inputTokens = data.usage?.prompt_tokens ?? 0;
         outputTokens = data.usage?.completion_tokens ?? 0;
         imageOutputTokens = data.usage?.completion_tokens_details?.image_tokens;
+        cachedInputTokens = data.usage?.prompt_tokens_details?.cached_tokens;
+        cacheWriteTokens = data.usage?.prompt_tokens_details?.cache_write_tokens;
 
         const choice = data.choices?.[0];
         const imageRef = extractFromMessage(choice?.message) || extractFromMessage(data);
@@ -317,8 +353,9 @@ export const imageRoutes = new Elysia({ prefix: '/v1/images' })
             msg: 'IMAGE_NO_DATA',
             details: 'OpenRouter parsing found no image fields',
           });
+          const given = await giveBack();
           set.status = 502;
-          return { error: 'No image data in provider response' };
+          return { error: 'No image data in provider response', ...given };
         }
 
         // Normalize to base64
@@ -333,42 +370,37 @@ export const imageRoutes = new Elysia({ prefix: '/v1/images' })
             });
             if (!r2.ok) {
               logger.warn({ msg: 'IMAGE_FETCH_FAILED', url: imageRef, status: r2.status });
+              const given = await giveBack();
               set.status = 502;
-              return { error: 'Failed to fetch image from provider' };
+              return { error: 'Failed to fetch image from provider', ...given };
             }
             image = Buffer.from(await r2.arrayBuffer()).toString('base64');
           } catch (fetchErr) {
             logger.error({ msg: 'IMAGE_FETCH_ERROR', url: imageRef, error: fetchErr });
+            const given = await giveBack();
             set.status = 502;
-            return { error: 'Error retrieving image from provider' };
+            return { error: 'Error retrieving image from provider', ...given };
           }
         }
       } catch (e) {
         logger.error({ msg: 'IMAGE_ERROR', error: e });
+        const given = await giveBack();
         if (e instanceof DOMException && e.name === 'TimeoutError') {
           getCircuitBreaker('images:openrouter').onFailure();
           set.status = 503;
           set.headers['Retry-After'] = '1';
-          return { error: 'Image provider timed out; retry the request' };
-        }
-        if (e instanceof CircuitOpenError) {
-          set.status = 503;
-          set.headers['Retry-After'] = String(Math.max(1, e.retryAfterSec));
-          return { error: 'Provider temporarily unavailable' };
+          return { error: 'Image provider timed out; retry the request', ...given };
         }
         set.status = 500;
-        return { error: 'Image generation failed' };
+        return { error: 'Image generation failed', ...given };
       }
 
-      // An empty image is not a usable result: no charge (#2676).
+      // An empty image is not a usable result (#2676).
       if (!image) {
+        const given = await giveBack();
         set.status = 502;
-        return { error: 'No image data in provider response' };
+        return { error: 'No image data in provider response', ...given };
       }
-
-      // Charge only now that an image exists. Two calls at limit-1 can both pass the check above
-      // and both reach the provider; the second charge is then refused and that image is free.
-      await AIUsageService.checkQuotaAndConsume({ userId, plan, type: 'image', units: 1 });
 
       // Recording is not part of the provider try. A thrown insert must not turn a
       // successful image into a 500 (#2270, same as tts.ts in #2242).
@@ -382,7 +414,10 @@ export const imageRoutes = new Elysia({ prefix: '/v1/images' })
           inputTokens,
           outputTokens,
           imageOutputTokens,
+          cachedInputTokens,
+          cacheWriteTokens,
           sessionId,
+          periodStart: quota.periodStart,
         });
       } catch (error) {
         logger.warn({

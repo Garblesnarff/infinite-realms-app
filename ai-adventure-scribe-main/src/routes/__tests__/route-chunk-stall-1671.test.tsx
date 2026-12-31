@@ -46,6 +46,7 @@ const authState = vi.hoisted(() => ({
 
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => authState.value,
+  useOptionalAuth: () => authState.value,
 }));
 
 vi.mock('@/shared/components/layout/breadcrumbs', () => ({ default: () => null }));

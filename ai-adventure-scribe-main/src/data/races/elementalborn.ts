@@ -43,7 +43,7 @@ export const elementalborn: CharacterRace = {
       backgroundImage:
         '/images/races/subraces/water-elementalborn-elementalborn-sub-race-card-background.png',
       abilityScoreIncrease: { constitution: 1, wisdom: 1 },
-      traits: ['Amphibious', 'Swim Speed', 'Call to the Wave'],
+      traits: ['Amphibious', 'Acid Resistance', 'Swim Speed', 'Call to the Wave'],
     },
   ],
 };

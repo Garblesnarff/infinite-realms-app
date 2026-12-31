@@ -123,6 +123,48 @@ describe('legacy attack rolls are accepted, and taught once', () => {
     expect(hint).toContain('combat_actions');
   });
 
+  test('the cached tokens of the first call and of the retry are both kept (#2267)', async () => {
+    generate.mockImplementation(async () => ({
+      text: legacyAttack,
+      provider: 'openrouter' as const,
+      usage: {
+        inputTokens: 9_000,
+        outputTokens: 300,
+        totalTokens: 9_300,
+        cachedInputTokens: 0,
+        cacheWriteTokens: 4_000,
+      },
+    }));
+
+    const result = await enforceCombatTransitionContract({
+      result: {
+        text: legacyAttack,
+        provider: 'openrouter',
+        usage: {
+          inputTokens: 34_300,
+          outputTokens: 800,
+          totalTokens: 35_100,
+          cachedInputTokens: 32_678,
+          cacheWriteTokens: 0,
+        },
+      },
+      prompt: promptFor('enc-usage'),
+      maxTokens: 4000,
+      temperature: 0.9,
+      provider: 'openrouter',
+      responseSchema: { properties: { combat_transition: {}, roll_requests: {} } },
+    });
+
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(result.usage).toEqual({
+      inputTokens: 43_300,
+      outputTokens: 1_100,
+      totalTokens: 44_400,
+      cachedInputTokens: 32_678,
+      cacheWriteTokens: 4_000,
+    });
+  });
+
   test('every later offence in the same encounter is translated silently', async () => {
     await enforce(legacyAttack, 'enc-repeat');
     generate.mockClear();

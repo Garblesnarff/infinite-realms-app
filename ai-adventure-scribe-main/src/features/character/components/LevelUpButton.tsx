@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { useHeroChanged } from '../hooks/use-hero-changed';
 
 import { Button } from '@/components/ui/button';
+import { useToast } from '@/hooks/use-toast';
 import { userDataApi } from '@/services/user-data-api';
 
 /** #2213: one press asks the server for one level, then every open sheet refetches. */
@@ -11,8 +12,10 @@ export const LevelUpButton: React.FC<{
   newLevel: number;
   /** This level owes a choice the button does not make (levelUpOwesChoice). */
   choicesLater: boolean;
-}> = ({ characterId, newLevel, choicesLater }) => {
+  onLeveledUp?: () => void;
+}> = ({ characterId, newLevel, choicesLater, onLeveledUp }) => {
   const heroChanged = useHeroChanged(characterId);
+  const { toast } = useToast();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -22,8 +25,20 @@ export const LevelUpButton: React.FC<{
     try {
       await userDataApi.levelUp(characterId);
       heroChanged();
+      onLeveledUp?.();
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Level up failed');
+      const message = failure instanceof Error ? failure.message : 'Level up failed';
+      if (/not enough xp/i.test(message)) {
+        // #2373: the page offered a level that the hero does not have the XP for, so its numbers are
+        // old: he leveled up on another device. The button can go away with them, a toast does not.
+        toast({
+          title: 'This page showed old numbers',
+          description: 'Your hero changed on another device or page. We read the sheet again.',
+        });
+        heroChanged();
+        return;
+      }
+      setError(message);
     } finally {
       setBusy(false);
     }

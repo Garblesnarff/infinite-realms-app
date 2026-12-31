@@ -28,6 +28,9 @@ const ABILITY_KEYS: readonly (keyof AbilityScores)[] = [
 /**
  * Split a persisted proficiency column into a trimmed, non-empty list.
  * Tolerates an already-parsed array, and null/undefined/empty (-> []).
+ *
+ * A bard from before #2327 holds "Three musical instruments of your choice". The class says it
+ * without the last words now, and the sheet must not list both.
  */
 export function parseProficiencyList(value: unknown): string[] {
   const parts = Array.isArray(value)
@@ -36,7 +39,9 @@ export function parseProficiencyList(value: unknown): string[] {
       ? value.split(',')
       : [];
 
-  return parts.map((entry) => entry.trim()).filter((entry) => entry.length > 0);
+  return parts
+    .map((entry) => entry.trim().replace(/ of your choice$/i, ''))
+    .filter((entry) => entry.length > 0);
 }
 
 /**

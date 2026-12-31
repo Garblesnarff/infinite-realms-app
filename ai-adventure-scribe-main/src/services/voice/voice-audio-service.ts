@@ -1,5 +1,6 @@
 import { type VoiceSegment } from '../voice-routing';
 import { ElevenLabsProvider } from './elevenlabs-provider';
+import { joinSignals } from './join-signals';
 import { KokoroProvider, resolveStandardEngine } from './kokoro-provider';
 import { canUseLocalPremiumFallback } from './speech-synthesis-voice';
 import { getVoiceCategoryKey } from './voice-classification';
@@ -16,6 +17,7 @@ import {
   STANDARD_FALLBACK_PREPARE_TIMEOUT_MS,
   STANDARD_VOICE_CONSENT_MESSAGE,
   VOICE_PREPARE_TIMEOUT_MESSAGE,
+  VOICE_START_TIMEOUT_MS,
 } from './voice-prepare';
 import {
   type VoiceProvider,
@@ -184,13 +186,19 @@ export class VoiceAudioService {
     }
 
     const deadline = new AbortController();
-    const fallbackSignal = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
+    const fallbackSignal = joinSignals(signal, deadline.signal);
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => {
-        reject(new Error(VOICE_PREPARE_TIMEOUT_MESSAGE));
-        deadline.abort();
-      }, STANDARD_FALLBACK_PREPARE_TIMEOUT_MS);
+      timer = setTimeout(
+        () => {
+          reject(new Error(VOICE_PREPARE_TIMEOUT_MESSAGE));
+          deadline.abort();
+        },
+        // Leave time for the browser voice to start (#1941).
+        canUseLocalPremiumFallback()
+          ? STANDARD_FALLBACK_PREPARE_TIMEOUT_MS - VOICE_START_TIMEOUT_MS
+          : STANDARD_FALLBACK_PREPARE_TIMEOUT_MS,
+      );
     });
     try {
       const clip = await Promise.race([

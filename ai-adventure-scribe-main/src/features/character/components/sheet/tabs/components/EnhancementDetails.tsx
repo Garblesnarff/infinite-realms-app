@@ -62,11 +62,6 @@ const EnhancementDetails: React.FC<EnhancementDetailsProps> = ({ character }) =>
           <div key={index} className="rounded-md border border-input bg-background/50 px-3 py-2">
             <div className="flex items-center justify-between">
               <span className="text-sm font-medium">{selection.optionId}</span>
-              {selection.aiGenerated && (
-                <Badge variant="secondary" className="text-xs">
-                  AI Generated
-                </Badge>
-              )}
             </div>
             {selection.value && (
               <div className="mt-1 text-xs text-muted-foreground">
@@ -89,7 +84,9 @@ const EnhancementDetails: React.FC<EnhancementDetailsProps> = ({ character }) =>
           <div className="text-center text-muted-foreground">
             <Sparkles className="w-8 h-8 mx-auto mb-2 opacity-50" />
             <p className="text-sm">No enhancements selected</p>
-            <p className="text-xs mt-1">Quirks picked during character creation will appear here.</p>
+            <p className="text-xs mt-1">
+              Quirks picked during character creation will appear here.
+            </p>
           </div>
         </CardContent>
       </Card>

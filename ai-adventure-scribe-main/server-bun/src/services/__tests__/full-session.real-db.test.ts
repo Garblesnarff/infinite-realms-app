@@ -228,6 +228,7 @@ describeWithDb('full 30-turn session (#660 item 5)', () => {
 
   test('drives 30 scripted turns', async () => {
     if (!hasRealDb) return;
+    let fightOpeningId = '';
     const inputs: string[] = Array.from({ length: 30 }, (_, i) => `Player action ${i + 1}.`);
     for (let i = 0; i < 30; i++) {
       const playerRes = await call('POST', `/v1/sessions/${sessionId}/messages`, {
@@ -250,6 +251,7 @@ describeWithDb('full 30-turn session (#660 item 5)', () => {
       expect(res.status).toBe(200);
 
       if (i === 3) {
+        fightOpeningId = dmReplyId;
         const generatedText = typeof res.json.text === 'string' ? res.json.text : '';
         const generatedEnvelope = JSON.parse(generatedText) as {
           combat_entry_pending?: {
@@ -344,16 +346,21 @@ describeWithDb('full 30-turn session (#660 item 5)', () => {
     expect(fetchIndex).toBe(rawFixtures.responses.length);
 
     const history = await database
-      .select({ id: dialogueHistory.id })
+      .select({ id: dialogueHistory.id, speakerType: dialogueHistory.speakerType })
       .from(dialogueHistory)
       .where(eq(dialogueHistory.sessionId, sessionId));
     expect(history.length).toBe(
       30 /* player messages */ +
         28 /* DM replies persisted by /v1/llm/generate (turns 3-4 are combat-handled and skipped) */ +
+        1 /* #2402: the words of turn 3 that opened the fight, saved at /enter */ +
         1 /* combat-entry seating system row written at /enter */ +
         1 /* story-rest engine line (#751 follow-up): the scripted DM-granted short rest posts its Hit Die rolls */ +
+        1 /* #2336: the long rest from the rest route at turn 6 writes its engine line too */ +
         2 /* goblin NPC attacks resolved during combat entry */,
     );
+    expect(history.filter((row) => row.id === fightOpeningId)).toEqual([
+      { id: fightOpeningId, speakerType: 'dm' },
+    ]);
 
     const [enc] = await database
       .select({ status: combatEncounters.status })

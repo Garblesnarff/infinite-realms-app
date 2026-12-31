@@ -191,12 +191,33 @@ describe('WebMCP companion route guards', () => {
     expect(service.activeCompanions).toHaveBeenCalledWith('session-1', 'user-1');
   });
 
-  it('hides all six routes while COMPANIONS_ENABLED is off', async () => {
+  it('hides the routes while COMPANIONS_ENABLED is off', async () => {
     process.env.COMPANIONS_ENABLED = 'false';
     const response = await app.handle(
       new Request('http://localhost/v1/sessions/session-1/scene', { headers: auth }),
     );
     expect(response.status).toBe(404);
+    const join = await app.handle(
+      new Request('http://localhost/v1/sessions/session-1/companions', {
+        method: 'POST',
+        headers: { ...auth, 'content-type': 'application/json' },
+        body: JSON.stringify({ character_id: 'character-2' }),
+      }),
+    );
+    expect(join.status).toBe(404);
+  });
+
+  it('answers the list with an empty list while COMPANIONS_ENABLED is off (#2383)', async () => {
+    process.env.COMPANIONS_ENABLED = 'false';
+    service.activeCompanions.mockClear();
+    const list = (session: string, headers: Record<string, string>) =>
+      app.handle(new Request(`http://localhost/v1/sessions/${session}/companions`, { headers }));
+    const own = await list('session-1', auth);
+    expect(own.status).toBe(200);
+    expect(await own.json()).toEqual({ companions: [] });
+    expect(service.activeCompanions).not.toHaveBeenCalled();
+    expect((await list('foreign-session', auth)).status).toBe(404);
+    expect((await list('session-1', {})).status).toBe(401);
   });
 
   it('requires owned session access before dispatching a companion operation', async () => {

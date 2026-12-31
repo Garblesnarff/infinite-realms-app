@@ -11,11 +11,10 @@ interface CampaignSessionsContentProps {
   error: unknown;
   sessions: SessionListItem[];
   openStartSession: () => void;
-  isSessionExpired: (session: SessionListItem) => boolean;
   handleContinue: (session: SessionListItem) => void;
   continuingId: string | null;
   onViewChronicle: (id: string) => void;
-  onGenerateChronicle: (id: string) => void;
+  onGenerateChronicle: (id: string) => Promise<void>;
   userPlan?: string;
   /** #1669: ids of the sessions the hero can resume. */
   resumableIds?: ReadonlySet<string>;
@@ -34,7 +33,6 @@ export const CampaignSessionsContent: React.FC<CampaignSessionsContentProps> = (
   error,
   sessions,
   openStartSession,
-  isSessionExpired,
   handleContinue,
   continuingId,
   onViewChronicle,
@@ -100,7 +98,6 @@ export const CampaignSessionsContent: React.FC<CampaignSessionsContentProps> = (
         <SessionCard
           key={session.id}
           session={session}
-          expired={isSessionExpired(session) || session.status === 'expired'}
           onContinue={handleContinue}
           continuing={continuingId === session.id}
           onViewChronicle={onViewChronicle}

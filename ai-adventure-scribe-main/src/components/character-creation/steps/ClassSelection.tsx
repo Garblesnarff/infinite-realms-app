@@ -2,6 +2,8 @@ import { Sword, Check, BookOpen } from 'lucide-react';
 import React, { useState } from 'react';
 
 import { ClassSelectionCard } from './ClassSelectionCard';
+import { classChange } from '../wizard/changed-choice';
+import { StepNeeds } from '../wizard/step-needs';
 
 import type { CharacterClass } from '@/types/character';
 
@@ -26,7 +28,7 @@ const ClassSelection: React.FC = () => {
 
     dispatch({
       type: 'UPDATE_CHARACTER',
-      payload: { class: characterClass },
+      payload: classChange(state.character, characterClass),
     });
 
     logger.debug('🎯 Dispatched UPDATE_CHARACTER with payload:', { class: characterClass });
@@ -82,6 +84,8 @@ const ClassSelection: React.FC = () => {
           </div>
         </CardContent>
       </Card>
+
+      <StepNeeds at="class" />
 
       {/* Class Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">

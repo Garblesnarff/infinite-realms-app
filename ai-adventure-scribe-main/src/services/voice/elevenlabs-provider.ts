@@ -1,6 +1,7 @@
 import { irVoice } from '../../../shared/npc-voices';
 import { buildVoiceRequestBodies } from '../../../shared/voice-request';
 import { ELEVENLABS_MODEL } from '../voice-routing';
+import { joinSignals } from './join-signals';
 import { PREMIUM_FIRST_BYTE_TIMEOUT_MS } from './voice-prepare';
 import { type VoiceProvider, VoiceProviderError, voiceErrorForStatus } from './voice-provider';
 
@@ -28,7 +29,7 @@ export const ElevenLabsProvider: VoiceProvider = {
       sessionId,
     })) {
       const deadline = new AbortController();
-      const requestSignal = signal ? AbortSignal.any([signal, deadline.signal]) : deadline.signal;
+      const requestSignal = joinSignals(signal, deadline.signal);
       const responsePromise = fetchWithAuth(path, {
         method: 'POST',
         headers: {
@@ -90,8 +91,10 @@ function readWithDeadline<T>(read: Promise<T>, controller: AbortController): Pro
 
 async function voiceFailureCode(response: Response): Promise<string | undefined> {
   try {
-    const body = (await response.json()) as { code?: unknown };
-    return typeof body.code === 'string' ? body.code : undefined;
+    const body = (await response.json()) as { code?: unknown; error?: { code?: unknown } };
+    // The rate limiter puts its code inside `error`.
+    const code = body.code ?? body.error?.code;
+    return typeof code === 'string' ? code : undefined;
   } catch {
     return undefined;
   }

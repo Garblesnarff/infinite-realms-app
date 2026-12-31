@@ -78,12 +78,27 @@ describe('LLM failover logging', () => {
       const body = JSON.parse(String(init?.body)) as { model: string };
       if (body.model === 'primary/extraction') return new Response('not found', { status: 404 });
       return new Response(
-        JSON.stringify({ choices: [{ message: { content: '{"memories":[]}' } }] }),
+        JSON.stringify({
+          choices: [{ message: { content: '{"memories":[]}' } }],
+          usage: {
+            prompt_tokens: 900,
+            completion_tokens: 40,
+            total_tokens: 940,
+            prompt_tokens_details: { cached_tokens: 700, cache_write_tokens: 100 },
+          },
+        }),
         { status: 200 },
       );
     }) as unknown as typeof fetch;
 
-    await LLMProviderService.extract({ prompt: 'extract memories' });
+    const result = await LLMProviderService.extract({ prompt: 'extract memories' });
+
+    // #2267: an extraction reports its cached tokens, as a DM turn does.
+    expect(result.usage).toMatchObject({
+      inputTokens: 900,
+      cachedInputTokens: 700,
+      cacheWriteTokens: 100,
+    });
 
     expect(warningLogs).toContainEqual({
       msg: 'LLM_FAILOVER',

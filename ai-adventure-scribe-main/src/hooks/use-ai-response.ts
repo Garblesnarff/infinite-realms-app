@@ -1135,8 +1135,9 @@ export const useAIResponse = (): {
         const answered = await askDmUnlessCancelled({
           message: latestMessage.text,
           // #2609: the dice-UI send path opens the roll-outcome gate from the
-          // roll itself, not from message text.
-          ...(isDiceRollMessage ? { isDiceRollMessage } : {}),
+          // roll itself, not from message text. #2356: a retried roll has no dice on it, and its
+          // request has always gone without the outcome. The log keeps the outcome now, so say so here.
+          ...(isDiceRollMessage && latestMessage.context?.diceRoll ? { isDiceRollMessage } : {}),
           // #633 PR2: opt the main DM turn into streamed narration deltas. No
           // preview while combat is active: the early render suppresses those
           // turns (#2139), so the preview follows the same contract.

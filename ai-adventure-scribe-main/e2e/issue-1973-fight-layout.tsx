@@ -30,6 +30,10 @@ const params = new URLSearchParams(window.location.search);
 const STARTER = params.get('map') === 'region';
 /** ?mode=explore: the game between fights, with no turn bar (#2137). */
 const EXPLORING = params.get('mode') === 'explore';
+/** ?spells=true: the hero has spells, so the bar has its Cast button (#2337). */
+const CASTER = params.get('spells') === 'true';
+/** ?opening=true: the first scene is being written, and no line stands on the page yet (#2337). */
+const OPENING = params.get('opening') === 'true';
 
 // The hero goes through the client's real row mapper, the one the character GET feeds.
 const hero = transformCharacterData(
@@ -41,6 +45,7 @@ const hero = transformCharacterData(
     class: 'Warlock',
     level: 1,
     background: 'Sage',
+    ...(CASTER ? { cantrips: 'Eldritch Blast', known_spells: 'Hex, Armor of Agathys' } : {}),
   } as never,
   {
     strength: 8,
@@ -83,16 +88,20 @@ const lines: Array<[string, string]> = [
     'The bolt takes The Gaunt Figure 1 high in the chest. It rocks back a step and looks down at the shaft, then up at you, and for the first time it makes a sound: a dry click from somewhere deep in its throat.',
   ],
 ];
-const story = lines.map(([speaker_type, message], index) => ({
-  id: `message-${index}`,
-  speaker_type,
-  message,
-  timestamp: `2026-12-13T05:00:${String(index).padStart(2, '0')}.000Z`,
-  sequence_number: index + 1,
-  // ?place=<name>: the DM's last words carry the place, which the plaque shows out of a fight.
-  context:
-    index === lines.length - 1 && params.get('place') ? { location: params.get('place') } : {},
-}));
+// ?story=first: the first page of a new game, one DM text and nothing else (#2402).
+const FIRST_PAGE = params.get('story') === 'first';
+const story = (OPENING ? [] : FIRST_PAGE ? lines.slice(0, 1) : lines).map(
+  ([speaker_type, message], index) => ({
+    id: `message-${index}`,
+    speaker_type,
+    message,
+    timestamp: `2026-12-13T05:00:${String(index).padStart(2, '0')}.000Z`,
+    sequence_number: index + 1,
+    // ?place=<name>: the DM's last words carry the place, which the plaque shows out of a fight.
+    context:
+      index === lines.length - 1 && params.get('place') ? { location: params.get('place') } : {},
+  }),
+);
 userDataApi.listSessionMessages = async () => ({
   messages: story,
   total: story.length,
@@ -102,8 +111,8 @@ userDataApi.listSessionMessages = async () => ({
 const noop = (): void => {};
 const asyncNoop = async (): Promise<void> => {};
 document.body.classList.add('ir-table-look');
-// Hark was on a retest: the first-run AI-voice note was answered long ago.
-dismissAiVoiceNotice();
+// Hark was on a retest: the first-run AI-voice note was answered long ago. ?note=true: a first visit.
+if (params.get('note') !== 'true') dismissAiVoiceNotice();
 
 function Fixture(): React.JSX.Element {
   const { requestDiceRoll } = useGame();
@@ -112,7 +121,7 @@ function Fixture(): React.JSX.Element {
     campaignDispatch({
       type: 'UPDATE_CAMPAIGN',
       payload: {
-        name: 'Abyssal Descent',
+        name: params.get('adventure') ?? 'Abyssal Descent',
         // ?objective=long: a starter copy's stored story, about 500 characters (#1974): the
         // Journal Objective must be readable in full.
         description:
@@ -155,6 +164,13 @@ function Fixture(): React.JSX.Element {
   }, [requestDiceRoll]);
   const [left, setLeft] = React.useState(false);
   const [right, setRight] = React.useState(false);
+  // The spec sends `fixture-fight-over` when the fight must end (#2337).
+  const [fighting, setFighting] = React.useState(!EXPLORING);
+  React.useEffect(() => {
+    const end = (): void => setFighting(false);
+    window.addEventListener('fixture-fight-over', end);
+    return () => window.removeEventListener('fixture-fight-over', end);
+  }, []);
   return (
     <div className="ir-app">
       <GameLayout
@@ -176,11 +192,11 @@ function Fixture(): React.JSX.Element {
         setIsRightCollapsed={setRight}
         showSceneBlurb={false}
         onSceneBlurbToggle={noop}
-        combatMode={!EXPLORING}
+        combatMode={fighting}
         showTracker={false}
         setShowTracker={noop}
-        isCombatDetected={!EXPLORING}
-        isGeneratingGreeting={false}
+        isCombatDetected={fighting}
+        isGeneratingGreeting={OPENING}
         innerHandleAIResponse={asyncNoop}
         isDM={false}
         spellCastHandlerRef={{ current: null }}

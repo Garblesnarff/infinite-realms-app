@@ -21,6 +21,7 @@ import {
   requestPlayerAttackRoll,
   requestPlayerInitiativeRoll,
 } from '@/services/combat/player-roll-bridge';
+import { setSpellTargetSaveHost } from '@/services/combat/spell-target-save-bridge';
 import { userDataApi } from '@/services/user-data-api';
 
 vi.mock('@/services/ai-service', () => ({ AIService: { chatWithDM: vi.fn() } }));
@@ -689,6 +690,39 @@ describe('handleDmActionsAndTransitions — combat entry (#1907 PR2)', () => {
     expect(userDataApi.enterCombat).toHaveBeenCalledWith(
       'session-1',
       expect.objectContaining({ playerInitiativeRoll: 16 }),
+    );
+  });
+
+  it('a Fireball that opens the fight shows no card before the area card, and is sent once (#2271)', async () => {
+    const present = vi.fn(() => () => {});
+    setSpellTargetSaveHost({ present });
+    const spellAction = {
+      actor_id: 'storyteller-1',
+      action_type: 'cast_spell',
+      target_ids: ['vance-1'],
+      weapon_id: null,
+      spell_id: 'fireball',
+      slot_level: 3,
+      movement_feet: 0,
+    };
+    vi.mocked(userDataApi.enterCombat).mockResolvedValue(
+      response({
+        encounter: { id: 'encounter-1' },
+        first_action: { type: 'spell', combat_action: spellAction },
+      }) as any,
+    );
+    await invoke(
+      { combat_transition: 'none', combat_entry_pending: PENDING_ENTRY, combat_actions: [] },
+      vi.fn().mockResolvedValue(PLAYER_TURN_ENCOUNTER),
+      { playerMessage: 'I throw a fireball at Vance' },
+    );
+    setSpellTargetSaveHost(null);
+    expect(present).not.toHaveBeenCalled();
+    expect(requestPlayerAttackRoll).not.toHaveBeenCalled();
+    // The batch casts it, and shows the one card that names who stands in the area.
+    expect(resolveDeclaredCombatActions).toHaveBeenCalledTimes(1);
+    expect(resolveDeclaredCombatActions).toHaveBeenCalledWith(
+      expect.objectContaining({ combatActions: [spellAction] }),
     );
   });
 

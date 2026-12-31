@@ -96,7 +96,10 @@ export const GamePanelControls: React.FC<GamePanelControlsProps> = memo(
         </Tooltip>
 
         <GameChronicleButton sessionId={sessionId} endSession={endSession} isFallen={isFallen} />
-        <GameFeedbackButton />
+        <GameFeedbackButton
+          sessionId={sessionId}
+          starterCampaignId={endSession?.starterCampaignId}
+        />
       </div>
     );
   },

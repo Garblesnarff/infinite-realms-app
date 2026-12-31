@@ -22,6 +22,6 @@ describe('resolvePlayerCombatSpell (#2271)', () => {
 
   it('an area does not show the card of one target, and an unlisted spell is not one', () => {
     expect(resolvePlayerCombatSpell('burning-hands')?.singleTarget).toBeUndefined();
-    expect(resolvePlayerCombatSpell('fireball')).toBeNull();
+    expect(resolvePlayerCombatSpell('web')).toBeNull();
   });
 });

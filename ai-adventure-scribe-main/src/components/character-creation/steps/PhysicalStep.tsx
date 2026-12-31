@@ -6,6 +6,7 @@ import {
   MIN_CHARACTER_AGE,
   parseCharacterAge,
 } from './character-creation-input-bounds';
+import { StepNeeds } from '../wizard/step-needs';
 
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -167,6 +168,7 @@ const PhysicalStep: React.FC = () => {
               <Label id={genderLabelId} className="text-sm font-medium mb-3 block">
                 Gender
               </Label>
+              <StepNeeds at="gender" />
               <RadioGroup
                 defaultValue={character.gender}
                 onValueChange={handleGenderChange}
@@ -192,6 +194,7 @@ const PhysicalStep: React.FC = () => {
               <Label htmlFor={ageId} className="text-sm font-medium mb-2 block">
                 Age (years)
               </Label>
+              <StepNeeds at="age" />
               <Input
                 id={ageId}
                 type="number"
@@ -331,8 +334,8 @@ const PhysicalStep: React.FC = () => {
             <div className="flex-1">
               <p className="text-sm text-muted-foreground">
                 <strong>Tip:</strong> Your physical characteristics help bring your character to
-                life. These details will be used for character portraits and descriptions during
-                gameplay.
+                life. These details are used for the portrait and the AI description of your
+                character.
               </p>
             </div>
           </div>

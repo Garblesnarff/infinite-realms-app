@@ -16,6 +16,7 @@ const state = vi.hoisted(() => ({
     is_conscious: boolean;
   },
   inCombat: true,
+  rules: undefined as unknown,
 }));
 
 const character = {
@@ -52,7 +53,9 @@ vi.mock('@tanstack/react-query', async (importOriginal) => ({
   useQuery: () => ({ data: undefined, refetch: vi.fn() }),
 }));
 vi.mock('@/contexts/CampaignContext', () => ({
-  useCampaign: () => ({ state: { campaign: { name: 'Test Campaign' } } }),
+  useCampaign: () => ({
+    state: { campaign: { name: 'Test Campaign', rules_config: state.rules } },
+  }),
 }));
 vi.mock('@/contexts/CharacterContext', () => ({
   useCharacter: () => ({ state: { character } }),
@@ -132,5 +135,23 @@ describe('table panel HP follows the combat state (#1797)', () => {
       />,
     );
     expect(container.querySelector('[aria-label="Hit Points: 14 out of 28"]')).not.toBeNull();
+  });
+});
+
+describe('Level Up on the hero card (#2373)', () => {
+  afterEach(() => {
+    state.rules = undefined;
+    delete (character as { experience?: number }).experience;
+  });
+  it.each([
+    [1, 'the XP is there', 2700, false, undefined],
+    [0, 'the XP is not there', 2699, false, undefined],
+    [0, 'a fight is on', 2700, true, undefined],
+    [0, 'the campaign gives levels at milestones', 2700, false, { levelingMode: 'milestone' }],
+  ])('shows %i button when %s', (count, _why, experience, inCombat, rules) => {
+    Object.assign(character, { experience });
+    Object.assign(state, { inCombat, rules });
+    render(<LeftRailLive sessionId="s" onOpenSheet={() => {}} />);
+    expect(screen.queryAllByRole('button', { name: 'Level Up to 4' })).toHaveLength(count);
   });
 });

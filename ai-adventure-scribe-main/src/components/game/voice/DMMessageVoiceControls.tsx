@@ -7,9 +7,15 @@ import { Button } from '@/components/ui/button';
 import { Slider } from '@/components/ui/slider';
 import { useVoiceContext } from '@/contexts/VoiceContext';
 import { cn } from '@/lib/utils';
+import { getVoiceModeStatus } from '@/services/voice/voice-mode-store';
 import {
+  NOTHING_TO_READ_MESSAGE,
+  OWN_WORDS_MESSAGE,
+  PART_NOT_READ_MESSAGE,
+  PREMIUM_MINUTES_USED_INLINE,
   STANDARD_FALLBACK_INLINE,
   VOICE_PREPARE_TIMEOUT_MESSAGE,
+  VOICES_MUTED_MESSAGE,
 } from '@/services/voice/voice-prepare';
 import { extractNarrativeContent } from '@/utils/parseMessageOptions';
 
@@ -18,6 +24,16 @@ interface DMMessageVoiceControlsProps {
   messageText: string;
   narrationSegments?: NarrationSegment[];
   className?: string;
+}
+
+/** The sentence for a Listen that ended with no sound, or with a part missing. */
+function voiceErrorSentence(error: string | null): string {
+  if (error === PART_NOT_READ_MESSAGE) return error;
+  if (error !== VOICE_PREPARE_TIMEOUT_MESSAGE) return 'The voice could not load.';
+  const { state, loaded } = getVoiceModeStatus().download;
+  return state === 'loading' && loaded > 0
+    ? 'The voice is still downloading. Try again in a minute.'
+    : 'The voice took too long to prepare.';
 }
 
 /**
@@ -64,9 +80,14 @@ export const DMMessageVoiceControls: React.FC<DMMessageVoiceControlsProps> = Rea
     const isThisMessage = currentPlayingId === messageId;
     const isCurrentlyPlaying = isThisMessage && isPlaying;
     const isPreparing = isThisMessage && isProcessing && !isCurrentlyPlaying && !isPaused;
-    const hasError = isThisMessage && !!playbackError && !isPreparing;
+    // Nothing failed: there is no line to play. Listen stays, with the reason beside it.
+    const nothingToPlay =
+      playbackError === VOICES_MUTED_MESSAGE ||
+      playbackError === OWN_WORDS_MESSAGE ||
+      playbackError === NOTHING_TO_READ_MESSAGE;
+    const hasError = isThisMessage && !!playbackError && !isPreparing && !nothingToPlay;
     const isLimit = hasError && /\b(limit|quota)\b/i.test(playbackError ?? '');
-    const isTimeout = hasError && playbackError === VOICE_PREPARE_TIMEOUT_MESSAGE;
+    const isSilent = isMuted || volume === 0;
 
     const handlePlay = useCallback(
       (e: React.MouseEvent) => {
@@ -186,7 +207,7 @@ export const DMMessageVoiceControls: React.FC<DMMessageVoiceControlsProps> = Rea
               role="alert"
               className="text-sm text-muted-foreground [body.ir-table-look_&]:!text-[#ef8a8a]"
             >
-              {isTimeout ? 'The voice took too long to prepare.' : 'The voice could not load.'}
+              {voiceErrorSentence(playbackError)}
             </span>
           </>
         ) : isPreparing ? (
@@ -234,6 +255,7 @@ export const DMMessageVoiceControls: React.FC<DMMessageVoiceControlsProps> = Rea
             )}
             onClick={handlePlay}
             aria-label={isCurrentlyPlaying ? 'Pause the voice' : 'Listen to this message'}
+            aria-description={isCurrentlyPlaying ? undefined : 'AI voice'}
           >
             {isCurrentlyPlaying ? (
               <Pause className="h-4 w-4" aria-hidden="true" />
@@ -241,12 +263,22 @@ export const DMMessageVoiceControls: React.FC<DMMessageVoiceControlsProps> = Rea
               <Play className="h-4 w-4" aria-hidden="true" />
             )}
             {isCurrentlyPlaying ? 'Pause' : 'Listen'}
+            {/* #2402: told before the first sound on every plan; the first-run note waits for a press. */}
+            {!isCurrentlyPlaying && <span className="font-normal">AI voice</span>}
           </Button>
+        )}
+
+        {isThisMessage && nothingToPlay && !isPreparing && !isCurrentlyPlaying && (
+          <span role="status" className="text-sm text-muted-foreground">
+            {playbackError}
+          </span>
         )}
 
         {standardFallbackMessageId === messageId && !hasError && (
           <span role="status" className="basis-full text-sm text-muted-foreground">
-            {STANDARD_FALLBACK_INLINE}
+            {getVoiceModeStatus().fallbackReason === 'quota'
+              ? PREMIUM_MINUTES_USED_INLINE
+              : STANDARD_FALLBACK_INLINE}
           </span>
         )}
 
@@ -266,7 +298,9 @@ export const DMMessageVoiceControls: React.FC<DMMessageVoiceControlsProps> = Rea
                 />
               ))}
             </span>
-            <span className="text-xs text-primary font-medium">Playing</span>
+            <span className="text-xs text-primary font-medium">
+              {isSilent ? 'Playing. The sound is off.' : 'Playing'}
+            </span>
             <span className="sr-only">Playing message</span>
           </div>
         )}
@@ -289,7 +323,7 @@ export const DMMessageVoiceControls: React.FC<DMMessageVoiceControlsProps> = Rea
               type="button"
               variant="ghost"
               size="sm"
-              className="ir-hit-slop ir-tts p-0 text-muted-foreground hover:text-primary"
+              className="ir-hit-slop ir-tts p-0 text-muted-foreground hover:text-primary [body.ir-table-look_&]:!rounded-full [body.ir-table-look_&]:!bg-[#0c1220]"
               onClick={handleVolumeToggle}
               aria-label={isMuted ? 'Unmute' : 'Mute'}
               aria-pressed={isMuted}

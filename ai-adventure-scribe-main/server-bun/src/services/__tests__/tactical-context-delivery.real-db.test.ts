@@ -361,6 +361,7 @@ describeWithDb('tactical context delivery (#849)', () => {
     reply: Record<string, unknown>,
     inCombat = true,
     duringGenerate?: () => Promise<unknown>,
+    prompt = 'The fight goes on.',
   ) => {
     const envelope = {
       options: [],
@@ -383,7 +384,7 @@ describeWithDb('tactical context delivery (#849)', () => {
             method: 'POST',
             headers: { authorization: `Bearer ${userId}`, 'content-type': 'application/json' },
             body: JSON.stringify({
-              prompt: 'The fight goes on.',
+              prompt,
               sessionId,
               provider: 'openrouter',
               requestType: 'user',
@@ -441,6 +442,15 @@ describeWithDb('tactical context delivery (#849)', () => {
         .where(eq(tacticalMaps.sessionId, sessionId));
     });
     expect(reply.lines).toMatchObject([{ matched: false }]);
+  });
+
+  test('#2236: the rules engine goes out of the reply of a fight request', async () => {
+    const sessionId = await seedFight();
+    const text = 'The engine decides you hit. The ogre staggers.';
+    const state = JSON.stringify({ isInCombat: true });
+    const request = `<immutable_game_state>${state}</immutable_game_state>`;
+    const reply = await fightReply(sessionId, { text }, true, undefined, request);
+    expect(reply.text).toBe('You hit. The ogre staggers.');
   });
 
   test('#2236: outside a fight nothing is checked', async () => {
