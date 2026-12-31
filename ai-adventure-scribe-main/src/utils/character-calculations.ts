@@ -22,6 +22,7 @@ import {
 
 import type { AbilityScores, Character, CharacterClass } from '@/types/character';
 
+import { resolveEquipmentByName } from '@/data/equipment/resolver';
 import { EQUIPMENT_LOOKUP } from '@/data/equipmentOptions';
 import { getSpellSlotsByLevel } from '@/data/spellcastingFeatures';
 import {
@@ -298,10 +299,15 @@ export const getBaseSpeed = (character: Character): number => {
   });
 };
 
+/**
+ * #2373: the stored rows have no weight, so it comes from the catalog by the item's name. A thing
+ * that the rules do not weigh (a letter, a keepsake) counts nothing.
+ */
 export const calculateInventoryWeight = (character: Character): number =>
   character.inventory?.reduce((total, item) => {
     const quantity = item.quantity ?? 1;
-    const itemWeight = item.weight ?? 1;
+    const itemWeight =
+      item.weight ?? resolveEquipmentByName(item.itemName ?? item.itemId)?.weight ?? 0;
     return total + itemWeight * quantity;
   }, 0) || 0;
 

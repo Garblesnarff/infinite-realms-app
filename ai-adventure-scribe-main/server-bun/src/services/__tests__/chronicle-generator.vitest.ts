@@ -53,7 +53,13 @@ describe('ChronicleGenerator Service', () => {
       }),
       model: 'deepseek/deepseek-chat',
       provider: 'openrouter',
-      usage: { inputTokens: 40, outputTokens: 80, totalTokens: 120 },
+      usage: {
+        inputTokens: 40,
+        outputTokens: 80,
+        totalTokens: 120,
+        cachedInputTokens: 30,
+        cacheWriteTokens: 5,
+      },
     });
   });
 
@@ -144,6 +150,8 @@ describe('ChronicleGenerator Service', () => {
         model: 'deepseek/deepseek-chat',
         inputTokens: 40,
         outputTokens: 80,
+        cachedInputTokens: 30,
+        cacheWriteTokens: 5,
         sessionId: mockSessionId,
       });
     });

@@ -1,6 +1,10 @@
 /* eslint-disable max-lines */
 import { normalizeAbilityScores } from './ability-score-normalization';
+import { inStarterOrder, learnedSpellIds } from './starter-spell-order';
 import { abilityModifier } from '../../../shared/ability-modifier';
+import { alwaysPreparedSpellNames } from '../../../shared/always-prepared-subclass-spells';
+import { dragonAncestorIn } from '../../../shared/dragon-ancestors';
+import { racialSpellsOf } from '../../../shared/racial-spells';
 import { highestSpellLevel } from '../../../shared/spell-slot-tables';
 import {
   findSrdClass,
@@ -199,9 +203,30 @@ function getTemplateSpellLists(template: StarterCharacterTemplateLike): StarterT
 }
 
 /**
+ * The cantrips that the hero's race gives beside those of his class: the fixed ones, and the one that
+ * a High Elf picks from the wizard list. An authored list says all that a hero has.
+ */
+function racialCantripIds(
+  template: StarterCharacterTemplateLike,
+  classCantrips: string[],
+): string[] {
+  const racial = racialSpellsOf(template.race, template.subrace);
+  if (!racial) return [];
+  const source = racial.bonusCantripSource;
+  const picks = source
+    ? inStarterOrder(source, getSrdClassSpells(source).cantrips)
+        .map((spell) => spell.id)
+        .filter((id) => !classCantrips.includes(id))
+        .slice(0, racial.bonusCantrips)
+    : [];
+  return [...racial.cantrips, ...picks];
+}
+
+/**
  * Build class-appropriate spell state from the same class and SRD sources as
  * the character wizard. Prepared casters get a prepared list based on their
  * casting ability modifier; known-spell casters get their level-based quota.
+ * What no authored list names comes from the order in `starter-spell-order.ts`.
  */
 export function buildStarterSpellSeed(
   template: StarterCharacterTemplateLike,
@@ -222,11 +247,18 @@ export function buildStarterSpellSeed(
     .filter((id): id is string => id !== null)
     .filter((id) => validCantrips.has(id));
   const cantripCount = getSrdCantripsKnown(className, level, template.subclass);
-  const cantrips = selectSpellIds(
+  const fixedRacial = racialSpellsOf(template.race, template.subrace)?.cantrips ?? [];
+  const classCantrips = selectSpellIds(
     curatedCantrips,
-    available.cantrips.map((spell) => spell.id),
+    inStarterOrder(
+      characterClass!.id,
+      available.cantrips.filter((spell) => !fixedRacial.includes(spell.id)),
+    ).map((spell) => spell.id),
     cantripCount,
   );
+  const cantrips = curated.cantrips
+    ? classCantrips
+    : [...classCantrips, ...racialCantripIds(template, classCantrips)];
 
   const quotas = getStarterSpellQuotas(className, level, abilityScores);
   const maxSpellLevel = highestSpellLevel(className, level);
@@ -234,12 +266,19 @@ export function buildStarterSpellSeed(
     (spell) => spell.level <= maxSpellLevel,
   );
   const validSpells = new Set(eligibleAuthoredSpells.map((spell) => spell.id));
-  // Fill the lower slots first (#1025): the fallback fills from the lowest
-  // eligible spell level upward, keeping catalog order within a level.
-  const availableKnownSpells = available.spells
-    .filter((spell) => spell.level <= maxSpellLevel)
-    .sort((a, b) => a.level - b.level)
-    .map((spell) => spell.id);
+  // A domain or oath spell is always prepared and does not count, so it takes no place here.
+  const granted = alwaysPreparedSpellNames(template.subclass ?? '', level);
+  const ordered = inStarterOrder(
+    characterClass!.id,
+    available.spells.filter((spell) => !granted.includes(spell.name)),
+  );
+  const learned = (from: typeof ordered, kind: keyof StarterSpellQuotas): string[] =>
+    learnedSpellIds(
+      from,
+      level,
+      (atLevel) => getStarterSpellQuotas(className, atLevel, abilityScores)[kind],
+      (atLevel) => highestSpellLevel(className, atLevel),
+    );
   const curatedKnownSpells = (curated?.knownSpells || [])
     .map((entry) => resolveAuthoredSpellEntry(entry, eligibleAuthoredSpells, template.name))
     .filter((id): id is string => id !== null)
@@ -252,13 +291,20 @@ export function buildStarterSpellSeed(
     characterClass!.id === 'wizard'
       ? uniqueSpellIds([...curatedKnownSpells, ...curatedPreparedSpells])
       : curatedKnownSpells;
-  const knownSpells = selectSpellIds(knownCandidates, availableKnownSpells, quotas.known);
+  const knownSpells = selectSpellIds(knownCandidates, learned(ordered, 'known'), quotas.known);
   const preparedCandidates =
     characterClass!.id === 'wizard'
       ? curatedPreparedSpells.filter((id) => knownSpells.includes(id))
       : curatedPreparedSpells;
-  const preparedFallback = characterClass!.id === 'wizard' ? knownSpells : availableKnownSpells;
-  const preparedSpells = selectSpellIds(preparedCandidates, preparedFallback, quotas.prepared);
+  const preparedFrom =
+    characterClass!.id === 'wizard'
+      ? knownSpells.flatMap((id) => eligibleAuthoredSpells.find((spell) => spell.id === id) ?? [])
+      : ordered;
+  const preparedSpells = selectSpellIds(
+    preparedCandidates,
+    learned(preparedFrom, 'prepared'),
+    quotas.prepared,
+  );
 
   return {
     cantrips,
@@ -353,6 +399,15 @@ function ammunitionBundleQuantity(
   return Number.isSafeInteger(quantity) && quantity > 0 ? quantity : undefined;
 }
 
+/**
+ * "two shortswords" is the pair of the 2014 kits, not one weapon (#1025): the row has the name of the
+ * catalog. An item that is not in the catalog keeps its words, "two torches", and is one row.
+ */
+const pairQuantity = (
+  item: StarterTemplateEquipment,
+  equipment: ReturnType<typeof resolveEquipmentByName>,
+): number | undefined => (equipment && /^\s*two\s/i.test(item.name) ? 2 : undefined);
+
 /** Transform template items into the validated character_equipment shape. */
 export function transformStarterEquipment(
   equipmentNames: StarterTemplateEquipmentInput[] = [],
@@ -362,7 +417,11 @@ export function transformStarterEquipment(
 
   for (const { item, equipment } of resolvedTemplateEquipment(equipmentNames)) {
     const key = templateEquipmentKey(item);
-    const contributed = explicitEntryQuantity(item) ?? ammunitionBundleQuantity(equipment) ?? 1;
+    const contributed =
+      explicitEntryQuantity(item) ??
+      ammunitionBundleQuantity(equipment) ??
+      pairQuantity(item, equipment) ??
+      1;
     const existing = records.get(key);
     if (existing) {
       existing.quantity += contributed;
@@ -430,6 +489,21 @@ export function starterBackgroundGold(template: StarterCharacterTemplateLike): n
   return goldInKit(background?.equipment ?? []);
 }
 
+/**
+ * A Dragonborn keeps the ancestor as the subrace (#2327). For a template that names none, the kit
+ * can: a "bronze dragon scale" makes a Bronze Dragonborn, a "blue dragonfly brooch" nothing. With neither, the hero has no ancestor.
+ */
+function starterSubrace(template: StarterCharacterTemplateLike): string | null {
+  if (template.subrace || template.race.trim().toLowerCase() !== 'dragonborn') {
+    return template.subrace || null;
+  }
+  const colors = (template.equipment ?? [])
+    .filter(Boolean)
+    .map((entry) => /(\w+) dragon(?!fl)/i.exec(templateEquipmentItem(entry).name)?.[1]);
+  const ancestor = dragonAncestorIn(...colors);
+  return ancestor ? `${ancestor.dragon} Dragonborn` : null;
+}
+
 export function buildStarterCharacterSeed(
   template: StarterCharacterTemplateLike,
   campaignId: string,
@@ -449,7 +523,7 @@ export function buildStarterCharacterSeed(
   return {
     name: template.name,
     race: template.race,
-    subrace: template.subrace || null,
+    subrace: starterSubrace(template),
     class: template.class,
     subclass: template.subclass || null,
     level,

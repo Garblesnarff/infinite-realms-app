@@ -1,5 +1,10 @@
 /* eslint-disable @typescript-eslint/no-explicit-any, max-lines */
 import {
+  PLAYER_COMBAT_BUFF_SPELL_IDS,
+  PLAYER_COMBAT_CURSE_SPELL_IDS,
+  PLAYER_COMBAT_UTILITY_SPELL_IDS,
+} from '../../../shared/fight-spells.js';
+import {
   isPlayerCombatHealingSpellId,
   PLAYER_COMBAT_DAMAGE_SPELLS,
   PLAYER_COMBAT_HEALING_SPELLS,
@@ -89,26 +94,11 @@ export function isPlayerCombatSpell(spell: Spell | undefined): boolean {
   return !!spell && PLAYER_COMBAT_SPELL_ID_SET.has(spell.id);
 }
 
-/**
- * Spells the combat engine resolves without dealing damage of their own (#754): they spend a
- * slot, claim their action (Hex's is a bonus action), and open a lasting effect on one target.
- * Kept separate from PLAYER_COMBAT_SPELL_IDS so the damaging combat surface stays explicit.
- */
-export const PLAYER_COMBAT_CURSE_SPELL_IDS = ['hex'] as const;
-
 const PLAYER_COMBAT_CURSE_SPELL_ID_SET = new Set<string>(PLAYER_COMBAT_CURSE_SPELL_IDS);
 
 export function isPlayerCombatCurseSpell(spell: Spell | undefined): boolean {
   return !!spell && PLAYER_COMBAT_CURSE_SPELL_ID_SET.has(spell.id);
 }
-
-/**
- * Spells the combat engine resolves as a pure benefit on chosen creatures (#902): they spend
- * a slot, claim their action, and open a lasting effect on their targets — Bless's +1d4 is
- * applied by the roll paths for as long as the caster's concentration holds. Kept separate
- * from PLAYER_COMBAT_SPELL_IDS for the same reason as the curse list.
- */
-export const PLAYER_COMBAT_BUFF_SPELL_IDS = ['bless'] as const;
 
 const PLAYER_COMBAT_BUFF_SPELL_ID_SET = new Set<string>(PLAYER_COMBAT_BUFF_SPELL_IDS);
 
@@ -120,13 +110,6 @@ export function isPlayerCombatBuffSpell(spell: Spell | undefined): boolean {
 export function isPlayerCombatHealingSpell(spell: Spell | undefined): boolean {
   return !!spell?.healingByLevel && isPlayerCombatHealingSpellId(spell.id);
 }
-
-/**
- * Utility spells the combat engine can cast without an attack, save, or damage (#715), on a named
- * character. Kept as an explicit list, like the curse and buff lists, so Haste and Fly stay refused
- * until the engine can record what they actually do.
- */
-export const PLAYER_COMBAT_UTILITY_SPELL_IDS = ['mage-armor'] as const;
 
 const PLAYER_COMBAT_UTILITY_SPELL_ID_SET = new Set<string>(PLAYER_COMBAT_UTILITY_SPELL_IDS);
 

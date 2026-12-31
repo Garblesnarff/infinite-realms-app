@@ -19,6 +19,78 @@ const VOICE_TIMEOUT_MS = 120_000;
 // Give an overlapping synthesis a chance to finish within the client's 10s deadline.
 const CONFLICT_WAIT_MS = 250;
 
+/**
+ * #1941: how long the provider may stay silent before a client that leaves counts as the
+ * provider's fault. The client gives up on its own 10 s after the click; most of that is
+ * spent here. The provider answers a healthy call much sooner.
+ */
+const PROVIDER_STALL_MS = 8_000;
+
+/**
+ * #1941: how long the provider may take over one clip in total. The client drops a clip that is
+ * not complete after 60 s, and nobody hears it.
+ */
+const PROVIDER_SLOW_CLIP_MS = 50_000;
+
+/**
+ * #1941: passes the provider's clip on, and calls `onLost` once when it does not arrive in full
+ * and the provider is the cause: it broke off, sent nothing, fell silent, or was too slow. Only
+ * the time in which this side waits for the provider counts, so a client that reads slowly, or
+ * leaves a healthy clip, does not make a clip lost.
+ */
+function watchClip(
+  body: ReadableStream<Uint8Array>,
+  request: Request,
+  sentAt: number,
+  onLost: (clip: { bytes: number; silentMs: number; waitedMs: number }) => Promise<void>,
+): ReadableStream<Uint8Array> {
+  const reader = body.getReader();
+  let bytes = 0;
+  let waitedMs = 0;
+  // The wait for the first bytes began when the call was sent, as on the client.
+  let waitingSince: number | null = sentAt;
+  let over = false;
+
+  const finish = async (end: 'complete' | 'broken' | 'stopped'): Promise<void> => {
+    if (over) return;
+    over = true;
+    const silentMs = waitingSince === null ? 0 : Date.now() - waitingSince;
+    const lost =
+      end === 'broken' ||
+      (end === 'complete' && bytes === 0) ||
+      (end === 'stopped' &&
+        (silentMs >= PROVIDER_STALL_MS || waitedMs + silentMs >= PROVIDER_SLOW_CLIP_MS));
+    if (lost) await onLost({ bytes, silentMs, waitedMs: waitedMs + silentMs });
+  };
+
+  return new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      const since = (waitingSince ??= Date.now());
+      try {
+        const { done, value } = await reader.read();
+        waitedMs += Date.now() - since;
+        waitingSince = null;
+        if (done) {
+          await finish('complete');
+          controller.close();
+          return;
+        }
+        bytes += value.byteLength;
+        controller.enqueue(value);
+      } catch (error) {
+        // Our own time limit is not a break: a client that does not read runs into it too.
+        const timedOut = error instanceof Error && error.name === 'TimeoutError';
+        await finish(request.signal.aborted || timedOut ? 'stopped' : 'broken');
+        controller.error(error);
+      }
+    },
+    async cancel(reason) {
+      await finish('stopped');
+      await reader.cancel(reason);
+    },
+  });
+}
+
 async function upstreamExcerpt(
   response: Response,
   secrets: (string | undefined)[],
@@ -113,7 +185,7 @@ export function createTtsRoutes(options: TtsRouteOptions = {}) {
       .use(rateLimit)
       .post(
         '/voice/:voiceId',
-        async ({ params, body, set, user }) => {
+        async ({ params, body, set, user, request }) => {
           const characters = body.text.length;
           const { sessionId, model_id: _clientModelId, ...providerBody } = body;
           // Fail-fast read before the provider call. The atomic reserve below
@@ -213,15 +285,53 @@ export function createTtsRoutes(options: TtsRouteOptions = {}) {
             }
           };
 
+          // Recording is not part of the provider try. A thrown insert must not
+          // turn a successful ElevenLabs response into a 503. The charge
+          // detail carries the reservation's pinned period key (#1804) so the
+          // cost lands in the period the units were charged in.
+          const recordUsage = async (): Promise<void> => {
+            try {
+              await usageService.recordProviderUsage({
+                userId: user.userId,
+                plan,
+                type: 'voice',
+                provider: provider.id,
+                model: modelId,
+                inputTokens: characters,
+                outputTokens: 0,
+                costUsd: provider.costUsd(characters),
+                sessionId,
+                periodStart: reservation.periodStart,
+              });
+            } catch (error) {
+              logger.warn({
+                msg: 'TTS_USAGE_RECORD_FAILED',
+                error: error instanceof Error ? error.message : error,
+                userId: user.userId,
+              });
+            }
+          };
+
           let retriedConflict = false;
+          /** When the first call was sent. A retry does not start this clock again. */
+          let firstSentAt: number | null = null;
+          let waitingForAnswer = false;
           const synthesize = async (voiceId: string): Promise<Response> => {
             for (;;) {
-              const response = await (options.fetchImpl ?? globalThis.fetch)(provider.requestUrl(voiceId), {
-                method: 'POST',
-                headers: provider.headers(apiKey),
-                signal: AbortSignal.timeout(VOICE_TIMEOUT_MS),
-                body: JSON.stringify({ ...providerBody, model_id: modelId }),
-              });
+              request.signal.throwIfAborted();
+              firstSentAt ??= Date.now();
+              waitingForAnswer = true;
+              const response = await (options.fetchImpl ?? globalThis.fetch)(
+                provider.requestUrl(voiceId),
+                {
+                  method: 'POST',
+                  headers: provider.headers(apiKey),
+                  // #1941: a client that leaves ends the provider call too.
+                  signal: AbortSignal.any([request.signal, AbortSignal.timeout(VOICE_TIMEOUT_MS)]),
+                  body: JSON.stringify({ ...providerBody, model_id: modelId }),
+                },
+              );
+              waitingForAnswer = false;
               if (response.ok) return response;
               logger.warn({
                 msg: 'TTS_UPSTREAM_RESPONSE',
@@ -233,10 +343,32 @@ export function createTtsRoutes(options: TtsRouteOptions = {}) {
               await new Promise((resolve) => setTimeout(resolve, CONFLICT_WAIT_MS));
             }
           };
+          // #1941: the client left before the provider answered. No call sent, or a provider
+          // that was silent for PROVIDER_STALL_MS: the units go back. A call cut off sooner
+          // stays charged, as before: the provider may bill it, and a refund would let a
+          // caller send and cancel calls without end.
+          const clientLeft = async (voiceId: string): Promise<{ error: string }> => {
+            const waitedMs =
+              waitingForAnswer && firstSentAt !== null ? Date.now() - firstSentAt : null;
+            const charged = waitedMs !== null && waitedMs < PROVIDER_STALL_MS;
+            if (charged) await recordUsage();
+            else await releaseReservation();
+            logger.warn({
+              msg: 'TTS_CLIENT_LEFT',
+              userId: user.userId,
+              voiceId,
+              characters,
+              waitedMs,
+              charged,
+            });
+            set.status = 499;
+            return { error: 'Client closed the request' };
+          };
           const fetchFailed = async (
             error: unknown,
             voiceId: string,
           ): Promise<{ error: string }> => {
+            if (request.signal.aborted) return clientLeft(voiceId);
             // #1789: the provider call never ran, so the reservation goes back.
             await releaseReservation();
             // #1348: the proxy never logged provider failures, so a run of
@@ -307,35 +439,29 @@ export function createTtsRoutes(options: TtsRouteOptions = {}) {
             return { error: 'Voice request failed', code: failure.code };
           }
 
-          // The clip is usable: the reservation made before the provider call
-          // stands as the charge (#1789). Nothing more to consume here.
+          // The reservation made before the provider call stands as the charge
+          // (#1789), unless the provider does not finish the clip (#1941). The
+          // cost row stays: the provider may bill what it made.
 
-          // Recording is not part of the provider try. A thrown insert must not
-          // turn a successful ElevenLabs response into a 503. The charge
-          // detail carries the reservation's pinned period key (#1804) so the
-          // cost lands in the period the units were charged in.
-          try {
-            await usageService.recordProviderUsage({
-              userId: user.userId,
-              plan,
-              type: 'voice',
-              provider: provider.id,
-              model: modelId,
-              inputTokens: characters,
-              outputTokens: 0,
-              costUsd: provider.costUsd(characters),
-              sessionId,
-              periodStart: reservation.periodStart,
-            });
-          } catch (error) {
-            logger.warn({
-              msg: 'TTS_USAGE_RECORD_FAILED',
-              error: error instanceof Error ? error.message : error,
-              userId: user.userId,
-            });
-          }
+          await recordUsage();
 
-          return new Response(upstream.body, {
+          const audio = watchClip(
+            upstream.body ?? new Blob([]).stream(),
+            request,
+            firstSentAt ?? Date.now(),
+            async (clip) => {
+              await releaseReservation();
+              logger.warn({
+                msg: 'TTS_CLIP_LOST',
+                userId: user.userId,
+                voiceId: attemptedVoiceId,
+                characters,
+                ...clip,
+              });
+            },
+          );
+
+          return new Response(audio, {
             status: 200,
             headers: {
               'Content-Type': upstream.headers.get('content-type') || 'audio/mpeg',

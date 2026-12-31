@@ -143,7 +143,9 @@ export const LevelChoices: React.FC<{
     };
     if (entry.kind === 'subclass') {
       return (
-        choices?.subclass && <SubclassPicker key={key} {...form} subclass={choices.subclass} />
+        choices?.subclass && (
+          <SubclassPicker key={key} {...form} held={entry.held} subclass={choices.subclass} />
+        )
       );
     }
     if (entry.kind === 'hunters-prey') {

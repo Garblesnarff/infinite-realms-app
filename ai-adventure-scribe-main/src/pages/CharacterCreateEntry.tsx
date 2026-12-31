@@ -36,6 +36,8 @@ const CharacterCreateEntry: React.FC = () => {
   // If a campaign is preselected via URL param, go directly to the wizard
   // The wizard will read the campaign param and associate the character with it
   const hasPreselectedCampaign = Boolean(preselectedCampaign);
+  // #2326: "Make a new hero" on the page of a shipped adventure.
+  const adventure = searchParams.get('adventure');
 
   // Always call hook regardless of feature flag (rules of hooks requirement)
   // Feature enabled and campaign picker: show campaigns
@@ -137,6 +139,14 @@ const CharacterCreateEntry: React.FC = () => {
     // premade path is real, not just copy: /explore is where premade
     // campaigns and their heroes live, so the gate links there instead of
     // stranding a new free player between this gate and an empty roster.
+    if (adventure) {
+      return (
+        <LegendGateCard
+          backTarget={`/explore/${encodeURIComponent(adventure)}#heroes`}
+          backLabel="Back to the adventure"
+        />
+      );
+    }
     const backTarget = hasPreselectedCampaign
       ? `/app/campaigns/${preselectedCampaign}`
       : '/app/characters';
@@ -148,7 +158,7 @@ const CharacterCreateEntry: React.FC = () => {
   // 1. Feature flag is off (legacy behavior)
   // 2. Campaign is preselected via URL param (navigated from campaign hub)
   // CharacterWizard is already wrapped with ErrorBoundary internally
-  if (!featureOn || hasPreselectedCampaign) {
+  if (!featureOn || hasPreselectedCampaign || adventure) {
     return <CharacterWizard />;
   }
 

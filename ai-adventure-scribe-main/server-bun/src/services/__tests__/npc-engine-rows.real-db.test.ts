@@ -50,7 +50,10 @@ const engineD20Pair = (await import('../../lib/dice.js')).rollD20Pair;
 const rollBossSave = mock((_advantage?: boolean, _disadvantage?: boolean) => 14);
 mock.module('../../lib/dice.js', () => ({
   rollD20: rollBossSave,
-  rollD20Pair: () => ({ kept: 14 }),
+  // #2327: a Boss Move save shows both dice, so it asks for the pair.
+  rollD20Pair: (advantage?: boolean, disadvantage?: boolean) => ({
+    kept: rollBossSave(advantage, disadvantage),
+  }),
 }));
 mock.module('../../lib/auth.js', () => ({
   authenticateRequest: async (request: Request) => ({

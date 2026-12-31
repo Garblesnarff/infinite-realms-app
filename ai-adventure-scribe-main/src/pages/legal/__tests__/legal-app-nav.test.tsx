@@ -11,6 +11,7 @@ const auth = vi.hoisted(() => ({
 }));
 
 vi.mock('@/contexts/AuthContext', () => ({
+  useOptionalAuth: () => ({ user: auth.user }),
   useAuth: () => ({
     user: auth.user,
     userPlan: auth.userPlan,

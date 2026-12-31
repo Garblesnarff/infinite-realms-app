@@ -84,6 +84,34 @@ describe('ProtectedRoute connection error (#565)', () => {
     expect(rearmTransientRefresh).toHaveBeenCalledTimes(1);
   });
 
+  it('tells the page how much room the notice takes, and gives it back (#2313)', () => {
+    const height = vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(61);
+    const taken = (): string => document.documentElement.style.getPropertyValue('--notice-height');
+    const page = (
+      <ProtectedRoute>
+        <div>app</div>
+      </ProtectedRoute>
+    );
+    const user = { id: 'u1', email: 'player@example.com' };
+    useAuthMock.mockReturnValue({ ...baseAuth, user, transientRefreshPaused: true });
+    const { rerender } = render(page);
+    expect(taken()).toBe('61px');
+
+    // A phone is turned: the buttons go to a second line.
+    height.mockReturnValue(88);
+    fireEvent(window, new Event('resize'));
+    expect(taken()).toBe('88px');
+
+    useAuthMock.mockReturnValue({ ...baseAuth, user, transientRefreshPaused: false });
+    rerender(
+      <ProtectedRoute>
+        <div>app</div>
+      </ProtectedRoute>,
+    );
+    expect(taken()).toBe('');
+    height.mockRestore();
+  });
+
   it('still renders children once the user is set, even with a stale connectionError', () => {
     useAuthMock.mockReturnValue({
       ...baseAuth,

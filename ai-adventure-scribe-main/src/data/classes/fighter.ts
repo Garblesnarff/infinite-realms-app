@@ -7,7 +7,7 @@ export const fighter: CharacterClass = {
   id: 'fighter',
   name: 'Fighter',
   description: 'A master of martial combat, skilled with a variety of weapons and armor.',
-  backgroundImage: '/images/classes/fighter-class-card-background.png',
+  backgroundImage: '/images/classes/fighter-class-card-background.webp',
   hitDie: 10,
   primaryAbility: 'strength' as keyof AbilityScores,
   savingThrowProficiencies: ['strength', 'constitution'] as (keyof AbilityScores)[],

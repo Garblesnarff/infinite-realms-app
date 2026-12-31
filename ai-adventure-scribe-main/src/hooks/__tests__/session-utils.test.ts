@@ -4,13 +4,12 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   isValidSession,
   sanitizeSessionPatch,
-  isSessionExpired,
+  lastSessionActivity,
   generateSessionSummary,
   createSessionInDatabase,
   fetchExistingSessions,
   fetchSessionById,
   updateSessionInDatabase,
-  SESSION_EXPIRY_TIME,
 } from '../game-session/session-utils';
 
 import { userDataApi } from '@/services/user-data-api';
@@ -132,43 +131,29 @@ describe('session-utils', () => {
     });
   });
 
-  describe('isSessionExpired', () => {
-    it('should return false if session is not expired', () => {
-      const session = {
-        id: 's1',
-        start_time: new Date().toISOString(),
-      };
-      expect(isSessionExpired(session as any)).toBe(false);
+  // #2326: a story has no expiry. The age that the player sees counts from the last activity (#2028).
+  describe('lastSessionActivity', () => {
+    const now = '2026-12-14T12:00:00.000Z';
+    const old = '2026-10-28T12:00:00.000Z';
+
+    it('is the start when nothing was played yet', () => {
+      expect(lastSessionActivity({ start_time: now })).toBe(Date.parse(now));
     });
 
-    it('should return true if session is older than SESSION_EXPIRY_TIME', () => {
-      const longAgo = new Date(Date.now() - SESSION_EXPIRY_TIME - 1000).toISOString();
-      const session = {
-        id: 's1',
-        start_time: longAgo,
-      };
-      expect(isSessionExpired(session as any)).toBe(true);
+    it('stays the start for an old session that was never played', () => {
+      expect(lastSessionActivity({ start_time: old, updated_at: null })).toBe(Date.parse(old));
     });
 
-    it('should return false if start_time is missing (defaults to now)', () => {
-      const session = { id: 's1' };
-      expect(isSessionExpired(session as any)).toBe(false);
+    it('is null when no time is known', () => {
+      expect(lastSessionActivity({})).toBeNull();
     });
 
-    // #2028: the limit counts from the last activity, not from the start.
-    it('should return false for an old session with recent activity', () => {
-      const session = {
-        id: 's1',
-        start_time: new Date(Date.now() - 47 * 24 * 60 * 60 * 1000).toISOString(),
-        updated_at: new Date().toISOString(),
-      };
-      expect(isSessionExpired(session as any)).toBe(false);
+    it('is the last activity for an old session with recent activity', () => {
+      expect(lastSessionActivity({ start_time: old, updated_at: now })).toBe(Date.parse(now));
     });
 
-    it('should return true when the last activity is older than SESSION_EXPIRY_TIME', () => {
-      const idle = new Date(Date.now() - SESSION_EXPIRY_TIME - 1000).toISOString();
-      const session = { id: 's1', start_time: idle, updated_at: idle };
-      expect(isSessionExpired(session as any)).toBe(true);
+    it('does not take an unreadable time', () => {
+      expect(lastSessionActivity({ start_time: old, updated_at: 'soon' })).toBe(Date.parse(old));
     });
   });
 

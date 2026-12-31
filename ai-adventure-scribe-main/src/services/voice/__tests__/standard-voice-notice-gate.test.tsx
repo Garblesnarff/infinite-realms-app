@@ -108,6 +108,7 @@ describe('NPC voice preview and the AI-voice notice (#1941)', () => {
 
   it('does not download on Preview after "Not now", and shows the notice again', async () => {
     render(<AiVoiceNotice />);
+    await act(async () => previewNpcVoice('fena'));
     fireEvent.click(screen.getByRole('button', { name: 'Not now' }));
     expect(screen.queryByText(/These voices are AI/)).toBeNull();
 

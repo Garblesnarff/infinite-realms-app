@@ -45,9 +45,26 @@ export function formatCurrency(cost: Equipment['cost']): string {
   return `${amount} ${currency}`;
 }
 
+const times = (count: number, id: string): string[] => Array<string>(count).fill(id);
+
 export function getStartingEquipment(className: string): Equipment[] {
   const classId = className.toLowerCase();
+  // The SRD 5.1 lists (starting-equipment.json has every choice), one choice of each kind. The first
+  // weapon is the one in hand (`withStartingPackageEquipped`). Fighter and Wizard also keep the second
+  // of two choices, which they had before (#2373).
   const packages: Record<string, string[]> = {
+    barbarian: ['greataxe', 'handaxe', 'handaxe', ...times(4, 'javelin'), 'explorers-pack'],
+    bard: ['leather-armor', 'rapier', 'dagger', 'lute', 'entertainers-pack'],
+    cleric: [
+      'scale-mail',
+      'shield',
+      'mace',
+      'light-crossbow',
+      'bolts-20',
+      'holy-symbol-amulet',
+      'priests-pack',
+    ],
+    druid: ['leather-armor', 'shield', 'scimitar', 'druidic-focus-mistletoe', 'explorers-pack'],
     fighter: [
       'chain-mail',
       'shield',
@@ -56,18 +73,47 @@ export function getStartingEquipment(className: string): Equipment[] {
       'handaxe',
       'light-crossbow',
       'bolts-20',
+      'dungeoneers-pack',
     ],
-    wizard: ['dagger', 'quarterstaff'],
-    rogue: ['leather-armor', 'dagger', 'dagger', 'thieves-tools', 'shortbow', 'arrows-20'],
-    cleric: ['chain-shirt', 'shield', 'mace', 'light-crossbow', 'bolts-20'],
-    barbarian: ['leather-armor', 'shield', 'handaxe', 'handaxe'],
-    bard: ['leather-armor', 'dagger', 'rapier'],
-    druid: ['leather-armor', 'shield', 'scimitar'],
-    monk: ['dagger'],
-    paladin: ['chain-mail', 'shield', 'longsword'],
-    ranger: ['leather-armor', 'dagger', 'dagger', 'longbow', 'arrows-20'],
-    sorcerer: ['dagger', 'dagger', 'light-crossbow', 'bolts-20'],
-    warlock: ['leather-armor', 'dagger', 'light-crossbow', 'bolts-20'],
+    monk: ['shortsword', ...times(10, 'dart'), 'explorers-pack'],
+    paladin: [
+      'chain-mail',
+      'shield',
+      'longsword',
+      ...times(5, 'javelin'),
+      'holy-symbol-amulet',
+      'priests-pack',
+    ],
+    ranger: ['leather-armor', 'shortsword', 'shortsword', 'longbow', 'arrows-20', 'explorers-pack'],
+    rogue: [
+      'leather-armor',
+      'rapier',
+      'dagger',
+      'dagger',
+      'thieves-tools',
+      'shortbow',
+      'arrows-20',
+      'burglars-pack',
+    ],
+    sorcerer: [
+      'dagger',
+      'dagger',
+      'light-crossbow',
+      'bolts-20',
+      'component-pouch',
+      'dungeoneers-pack',
+    ],
+    warlock: [
+      'leather-armor',
+      'dagger',
+      'dagger',
+      'quarterstaff',
+      'light-crossbow',
+      'bolts-20',
+      'component-pouch',
+      'scholars-pack',
+    ],
+    wizard: ['dagger', 'quarterstaff', 'spellbook', 'component-pouch', 'scholars-pack'],
   };
   const equipmentIds = packages[classId] || [];
 

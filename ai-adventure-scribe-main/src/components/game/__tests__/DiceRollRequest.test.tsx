@@ -313,9 +313,16 @@ describe('DiceRollRequest', () => {
     ).not.toBeInTheDocument();
 
     const input = screen.getByLabelText(/Enter your roll result:/i);
+    // The highest total of the 1d20+2 on the screen. 23 cannot be rolled with it (#2383).
     fireEvent.change(input, { target: { value: '23' } });
     fireEvent.click(screen.getByRole('button', { name: /Submit/i }));
-    expect(mockOnManualResult).toHaveBeenCalledWith(23);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Your roll is 1d20+2. Enter a total from 3 to 22.',
+    );
+    expect(mockOnManualResult).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: '22' } });
+    fireEvent.click(screen.getByRole('button', { name: /Submit/i }));
+    expect(mockOnManualResult).toHaveBeenCalledWith(22);
   });
 
   it('switches to manual mode, goes back, and submits a result', () => {
@@ -914,6 +921,33 @@ describe('DiceRollRequest', () => {
       expect(screen.getByText(hint)).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: /Enable Advantage/i }));
       expect(screen.queryByText(hint)).not.toBeInTheDocument();
+    });
+
+    it.each([
+      ['1d100', false],
+      ['d%', false],
+      ['2d6+3', false],
+      ['2d20kh1', false],
+      ['1d10', false],
+      ['1d20+5', true],
+      ['d20', true],
+    ])('#2107: a %s roll shows the d20 hint: %s', (formula, shown) => {
+      withInspiration(true);
+      const { unmount } = render(
+        <DiceRollRequest
+          request={{ ...defaultRequest, formula, dc: undefined, ac: undefined }}
+          onResult={mockOnManualResult}
+        />,
+      );
+      expect(screen.queryAllByText(hint)).toHaveLength(shown ? 1 : 0);
+      unmount();
+      render(
+        <DiceRollRequest
+          request={{ ...defaultRequest, formula, dc: 15 }}
+          onResult={mockOnManualResult}
+        />,
+      );
+      expect(screen.queryAllByText(hint)).toHaveLength(shown ? 1 : 0);
     });
 
     it('hides the hint without inspiration', () => {

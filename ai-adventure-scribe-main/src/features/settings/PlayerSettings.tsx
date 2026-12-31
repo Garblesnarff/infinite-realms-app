@@ -235,7 +235,7 @@ const LevelAdvancementCard: React.FC<{
         </h2>
       </div>
 
-      <div className="flex items-start justify-between gap-4 rounded-lg border border-border bg-card p-4 min-h-11">
+      <div className="flex flex-col items-start justify-between gap-4 sm:flex-row rounded-lg border border-border bg-card p-4 min-h-11">
         <div className="space-y-1">
           <Label htmlFor="leveling-mode" className="flex items-center gap-2 text-base font-medium">
             Level Advancement

@@ -32,13 +32,22 @@ const ChooserBody: React.FC<StartingEquipmentChooserProps> = ({ character, onSav
     const worn = withStartingPackageEquipped(
       names.map((item_name) => ({ item_name, equipped: false })),
     );
-    const inventory = worn.map((item) => ({
-      itemId: String(item.item_name),
-      itemName: String(item.item_name),
-      itemType: 'equipment',
-      quantity: 1,
-      equipped: item.equipped === true,
-    }));
+    const inventory = worn
+      .map((item) => ({
+        itemId: String(item.item_name),
+        itemName: String(item.item_name),
+        itemType: 'equipment',
+        quantity: 1,
+        equipped: item.equipped === true,
+      }))
+      // Ten darts are one row, as after the wizard, where the server adds them up.
+      .reduce<NonNullable<Character['inventory']>>((rows, item) => {
+        const same = rows.find((row) => row.itemId === item.itemId);
+        if (!same) return [...rows, item];
+        same.quantity += 1;
+        same.equipped ||= item.equipped;
+        return rows;
+      }, []);
     void onSave({
       ...character,
       inventory,

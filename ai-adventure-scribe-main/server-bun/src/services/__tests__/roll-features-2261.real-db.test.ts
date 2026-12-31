@@ -450,7 +450,7 @@ describeWithDb('class features inside a roll (#2261)', () => {
       ],
     });
     expect(line).toMatch(
-      /\(DEX save \d+ \+ 3 = \d+; \+3 Aura of Protection; advantage: Danger Sense\)$/,
+      /\(DEX save \d+ \+ 3 = \d+; \+3 Aura of Protection; advantage: Danger Sense; rolled \d+ and \d+\)$/,
     );
   });
 

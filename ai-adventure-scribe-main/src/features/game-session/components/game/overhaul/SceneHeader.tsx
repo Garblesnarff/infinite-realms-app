@@ -194,7 +194,9 @@ function PlacePlaque({
   const onOpen = inFight ? onOpenFightBoard : onOpenMap;
   if (!onOpen) {
     return (
-      <section className={PLAQUE_CLASS}>
+      // #2357: the place name comes a moment after the page. Until then the plaque is as tall as
+      // the map button that replaces it, so the story below does not jump down.
+      <section className={`${PLAQUE_CLASS} ${place ? '' : 'max-[699px]:min-h-11'}`}>
         <p className="ir-ts-plaque shrink-0 uppercase max-[699px]:!py-px max-[699px]:!leading-none">
           {status}
         </p>

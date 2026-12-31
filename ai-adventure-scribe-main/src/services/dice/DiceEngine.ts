@@ -1,6 +1,7 @@
 import { DiceRoll } from '@dice-roller/rpg-dice-roller';
 
 import { parseLibraryRoll } from './parse-library-roll';
+import { rollOneAgain } from '../../../shared/lucky';
 
 import type { Character } from '@/types/character';
 
@@ -22,6 +23,8 @@ export interface DiceRollResult {
   advantage?: boolean;
   disadvantage?: boolean;
   critical?: boolean;
+  /** A Halfling's natural 1 was rolled again (#2327): the faces here are the ones after it. */
+  lucky?: boolean;
   naturalRoll?: number;
   timestamp: number;
   purpose?: string;
@@ -32,6 +35,8 @@ export interface DiceRollResult {
 export interface DiceRollOptions {
   advantage?: boolean;
   disadvantage?: boolean;
+  /** The hero is a Halfling: a natural 1 on the d20 is rolled again once (#2327). */
+  lucky?: boolean;
   purpose?: string;
   actorId?: string;
   secret?: boolean;
@@ -42,7 +47,7 @@ export class DiceEngine {
    * Roll dice using the improved dice roller
    */
   static roll(expression: string, options: DiceRollOptions = {}): DiceRollResult {
-    const { advantage, disadvantage, purpose, actorId, secret } = options;
+    const { advantage, disadvantage, lucky, purpose, actorId, secret } = options;
 
     // Advantage and disadvantage cancel out (SRD 5.1): the roll stays a plain d20.
     const keepMode = !!advantage !== !!disadvantage && /(\d*)d20/.test(expression);
@@ -58,10 +63,29 @@ export class DiceEngine {
     const roll = new DiceRoll(expression);
     let rolls = parseLibraryRoll(roll.rolls, expression);
     let total = roll.total;
-    const firstD20 = keepMode ? rolls.findIndex((f) => f.dice === 20 && f.sign !== -1) : -1;
-    if (firstD20 >= 0) {
+    const d20At = rolls.findIndex((f) => f.dice === 20 && f.sign !== -1);
+    const rollD20 = (): number => new DiceRoll('1d20').total;
+    let secondFace = keepMode && d20At >= 0 ? rollD20() : undefined;
+    let rolledAgain = false;
+    if (lucky && d20At >= 0) {
+      const own = rolls[d20At];
+      const { faces, again } = rollOneAgain(
+        [own.value, ...(secondFace === undefined ? [] : [secondFace])],
+        rollD20,
+      );
+      total += faces[0] - own.value;
+      rolls = rolls.map((face, at) =>
+        at === d20At
+          ? { ...face, value: faces[0], critical: faces[0] === 1 || faces[0] === 20 }
+          : face,
+      );
+      secondFace = faces[1];
+      rolledAgain = again;
+    }
+    const firstD20 = keepMode ? d20At : -1;
+    if (firstD20 >= 0 && secondFace !== undefined) {
       const first = rolls[firstD20];
-      const extra = new DiceRoll('1d20').total;
+      const extra = secondFace;
       const extraWins = advantage ? extra > first.value : extra < first.value;
       rolls = [
         ...rolls.slice(0, firstD20),
@@ -93,6 +117,7 @@ export class DiceEngine {
       advantage: (advantage && !disadvantage) || false,
       disadvantage: (disadvantage && !advantage) || false,
       critical: naturalRoll === 20,
+      ...(rolledAgain ? { lucky: true } : {}),
       naturalRoll,
       timestamp: Date.now(),
       purpose,

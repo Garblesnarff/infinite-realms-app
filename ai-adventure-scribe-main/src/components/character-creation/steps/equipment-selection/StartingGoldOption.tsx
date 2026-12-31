@@ -5,11 +5,13 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 interface StartingGoldOptionProps {
-  goldData: {
-    dice: string;
-    multiplier: number;
-    average: number;
-  } | undefined;
+  goldData:
+    | {
+        dice: string;
+        multiplier: number;
+        average: number;
+      }
+    | undefined;
   hasRolledGold: boolean;
   rolledGold: number;
   onRollGold: () => void;
@@ -62,8 +64,8 @@ export const StartingGoldOption: React.FC<StartingGoldOptionProps> = ({
           </div>
 
           <div className="text-sm text-muted-foreground">
-            With starting gold, you'll need to purchase all equipment from the shop. This allows for
-            complete customization but requires more planning.
+            You get this gold instead of the equipment package. Your hero starts without the weapons
+            and armor of the package.
           </div>
         </div>
       </CardContent>

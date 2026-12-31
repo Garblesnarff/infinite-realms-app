@@ -90,6 +90,17 @@ describe('EquipmentSelection starting gold (#901)', () => {
     expect(equipment).toContain('Staff');
   });
 
+  it('promises no shop, because there is none (#2383)', () => {
+    renderStep();
+    fireEvent.click(screen.getByRole('heading', { name: 'Starting Gold' }));
+
+    expect(
+      screen.getByText('The gold goes to your hero. There is no shop in these steps.'),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/^You get this gold instead of the equipment package/)).toBeVisible();
+    expect(screen.queryByText(/buy equipment|purchase|from the shop/)).toBeNull();
+  });
+
   it('rolls whole gp', () => {
     renderStep();
 

@@ -3,9 +3,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import CallbackPage from '../CallbackPage';
 
-const { navigate, persistSession, toastSuccess } = vi.hoisted(() => ({
+const { navigate, persistNewSignIn, toastSuccess } = vi.hoisted(() => ({
   navigate: vi.fn(),
-  persistSession: vi.fn(),
+  persistNewSignIn: vi.fn(),
   toastSuccess: vi.fn(),
 }));
 
@@ -23,7 +23,7 @@ vi.mock('@/lib/logger', () => ({
 
 vi.mock('@/services/auth/TokenService', async (importOriginal) =>
   (await import('@/test/token-service-mock')).createTokenServiceMock(importOriginal, {
-    persistSession,
+    persistNewSignIn,
   }),
 );
 
@@ -53,7 +53,7 @@ describe('CallbackPage', () => {
         signal: expect.any(AbortSignal), // 15 s exchange ceiling (#565)
       });
     });
-    expect(persistSession).toHaveBeenCalledWith({
+    expect(persistNewSignIn).toHaveBeenCalledWith({
       access_token: expect.any(String),
       refresh_token: expect.any(String),
     });
@@ -71,7 +71,7 @@ describe('CallbackPage', () => {
     });
 
     render(<CallbackPage />);
-    await waitFor(() => expect(persistSession).toHaveBeenCalled());
+    await waitFor(() => expect(persistNewSignIn).toHaveBeenCalled());
 
     window.dispatchEvent(
       new CustomEvent('auth-ready', { detail: { user: { email: 'player@example.com' } } }),
@@ -92,7 +92,7 @@ describe('CallbackPage', () => {
     });
 
     render(<CallbackPage />);
-    await waitFor(() => expect(persistSession).toHaveBeenCalled());
+    await waitFor(() => expect(persistNewSignIn).toHaveBeenCalled());
     window.dispatchEvent(new CustomEvent('auth-ready'));
 
     // #1122: the return carries `authReturn`, the only signal that resumes a pending hero.
@@ -115,7 +115,7 @@ describe('CallbackPage', () => {
     });
 
     render(<CallbackPage />);
-    await waitFor(() => expect(persistSession).toHaveBeenCalled());
+    await waitFor(() => expect(persistNewSignIn).toHaveBeenCalled());
     window.dispatchEvent(new CustomEvent('auth-ready'));
 
     await waitFor(() => expect(navigate).toHaveBeenCalledWith('/app'));
@@ -130,9 +130,9 @@ describe('CallbackPage', () => {
 
     render(<CallbackPage />);
 
-    await waitFor(() => expect(persistSession).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(persistNewSignIn).toHaveBeenCalledTimes(1));
     expect(global.fetch).not.toHaveBeenCalled();
-    expect(persistSession).toHaveBeenCalledWith({
+    expect(persistNewSignIn).toHaveBeenCalledWith({
       access_token: expect.any(String),
       refresh_token: expect.any(String),
     });
@@ -153,22 +153,18 @@ describe('CallbackPage', () => {
     });
   });
 
-  it('shows an error instead of hanging when the exchange stalls (#565)', async () => {
+  it('ends on the sign-in page instead of hanging when the exchange stalls (#565, #2313)', async () => {
     vi.useFakeTimers();
     window.history.replaceState(null, '', '/auth/callback?code=one-time-code');
     fetchMock.mockReturnValue(new Promise(() => {})); // blackhole
 
     render(<CallbackPage />);
-
-    // "Completing sign-in…" is showing; the 15 s exchange ceiling fires,
-    // then the existing error path redirects home after 3 s.
     await act(async () => {
       await vi.advanceTimersByTimeAsync(15_000);
-      await vi.advanceTimersByTimeAsync(3_000);
     });
     vi.useRealTimers();
-    await screen.findByText('Authentication Error');
-    expect(navigate).toHaveBeenCalledWith('/');
+
+    expect(navigate.mock.calls).toEqual([['/auth/sign-in?error=auth_failed', { replace: true }]]);
   });
 
   it('shows a wait message when the exchange returns the rate-limit body (#753)', async () => {
@@ -202,38 +198,36 @@ describe('CallbackPage', () => {
     expect(navigate).toHaveBeenCalledWith('/');
   });
 
-  it('keeps the generic message when the exchange fails for another reason', async () => {
-    vi.useFakeTimers();
-    window.history.replaceState(null, '', '/auth/callback?code=one-time-code');
-    fetchMock.mockResolvedValue({
-      ok: false,
-      status: 401,
-      json: async () => ({ error: 'invalid_code' }),
-    });
+  it.each([
+    ['a code that is too old or used', 401, '', 'error=sign_in_expired'],
+    ['a server fault', 500, '', 'error=auth_failed'],
+    [
+      'with the page to go back to',
+      401,
+      '&returnTo=%2Fapp%2Faccount%3Ftab%3Dplan',
+      'error=sign_in_expired&returnTo=%2Fapp%2Faccount%3Ftab%3Dplan',
+    ],
+    ['with a page of another site', 401, '&returnTo=%2F%2Fevil.example', 'error=sign_in_expired'],
+  ])(
+    'a failed one-time code ends on the sign-in page: %s (#2313)',
+    async (_n, status, extra, q) => {
+      window.history.replaceState(null, '', `/auth/callback?code=one-time-code${extra}`);
+      fetchMock.mockResolvedValue({ ok: false, status, json: async () => ({ error: 'x' }) });
 
+      render(<CallbackPage />);
+
+      await waitFor(() => expect(navigate).toHaveBeenCalled());
+      expect(navigate.mock.calls).toEqual([[`/auth/sign-in?${q}`, { replace: true }]]);
+      expect(persistNewSignIn).not.toHaveBeenCalled();
+    },
+  );
+
+  it('a callback without a code ends there too', async () => {
     render(<CallbackPage />);
 
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(3_000);
-    });
-    vi.useRealTimers();
-    expect(screen.getByText('An error occurred during authentication')).toBeTruthy();
-    expect(screen.getByText('Redirecting...')).toBeTruthy();
-    expect(
-      screen.queryByText('Too many sign-ins at once. Wait a minute, then try again.'),
-    ).toBeNull();
-    expect(navigate).toHaveBeenCalledWith('/');
-  });
-
-  it('keeps the generic message for other callback errors', async () => {
-    window.history.replaceState(null, '', '/auth/callback');
-
-    render(<CallbackPage />);
-
-    expect(
-      await screen.findByText('We could not complete your sign-in. Please try again.'),
-    ).toBeTruthy();
-    expect(screen.getByText('Redirecting...')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
+    await waitFor(() => expect(navigate).toHaveBeenCalled());
+    expect(navigate.mock.calls).toEqual([
+      ['/auth/sign-in?error=sign_in_not_finished', { replace: true }],
+    ]);
   });
 });

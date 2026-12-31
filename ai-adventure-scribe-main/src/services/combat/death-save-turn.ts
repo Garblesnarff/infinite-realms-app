@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 
 import type { StructuredCombatActionExecution } from './combat-action-boundary';
+import type { EngineDeathSave } from '../../../shared/combat-outcome-transcript';
 import type { CombatEncounter } from '@/types/combat';
 
 import { executeStructuredCombatActionWithBoundary } from '@/services/combat/combat-action-executor';
@@ -25,6 +26,16 @@ export interface DeathSaveTurn {
   saveFailed: boolean;
   /** The chat turn that tells this save has been sent. */
   tellingSent: boolean;
+  /** The die and the count after it, once the engine has settled the save (#2402). */
+  outcome?: DeathSaveOutcome;
+}
+
+/** One settled death save: the die, whether it saved, and the hero's count after it. */
+export interface DeathSaveOutcome {
+  roll: number;
+  saved: boolean;
+  successes: number;
+  failures: number;
 }
 
 /** Ask for the die, then post the save. The one place the client does either. */
@@ -86,9 +97,22 @@ export function startDeathSaveTurn(params: {
     saveFailed: false,
     tellingSent: false,
   };
-  turn.save.catch(() => {
-    turn.saveFailed = true;
-  });
+  turn.save.then(
+    ({ execution }) => {
+      const saves = (execution.result as { deathSaves?: EngineDeathSave[] } | null)?.deathSaves;
+      const own = saves?.filter((save) => save.participantId === params.actorId).pop();
+      if (typeof own?.roll !== 'number') return;
+      turn.outcome = {
+        roll: own.roll,
+        saved: own.isSuccess === true,
+        successes: own.successes ?? 0,
+        failures: own.failures ?? 0,
+      };
+    },
+    () => {
+      turn.saveFailed = true;
+    },
+  );
   turns.set(actionId, turn);
   return turn;
 }
@@ -105,6 +129,19 @@ export function latestDeathSaveTurn(encounterId: string): DeathSaveTurn | undefi
 /** The newest save made for this turn, for a panel that mounts again before the board moves on. */
 export function deathSaveTurnForKey(turnKey: string): DeathSaveTurn | undefined {
   return [...turns.values()].reverse().find((turn) => turn.turnKey === turnKey);
+}
+
+/** What the newest settled save of this fall did (#2402). */
+export function lastDeathSaveOutcome(encounterId: string): DeathSaveOutcome | undefined {
+  return [...turns.values()]
+    .reverse()
+    .find((turn) => turn.encounter.id === encounterId && turn.outcome)?.outcome;
+}
+
+/** The hero stands again, so the saves of the last fall say nothing about the next one (#2402). */
+export function forgetDeathSaveOutcomes(encounterId: string): void {
+  for (const turn of turns.values())
+    if (turn.encounter.id === encounterId) turn.outcome = undefined;
 }
 
 /** The saves of this fight whose telling a panel started and did not send before it went away. */

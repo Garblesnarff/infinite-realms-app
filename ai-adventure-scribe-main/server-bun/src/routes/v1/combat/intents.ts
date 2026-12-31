@@ -12,6 +12,8 @@ import {
 import { authenticateRequest } from '../../../lib/auth.js';
 import { AppError, BusinessLogicError } from '../../../lib/errors.js';
 import { logger } from '../../../lib/logger.js';
+import { greyOutOfReach } from '../../../services/combat/cast-menu-reach.js';
+import { castMenuSlots } from '../../../services/combat/cast-menu-slots.js';
 import { CombatEncounterService } from '../../../services/combat/combat-encounter-service.js';
 import {
   clientRequestIdOf,
@@ -30,9 +32,16 @@ import {
 import { healthConditionForCombat } from '../../../services/combat/health-condition.js';
 import { buildInitiativeOrder } from '../../../services/combat/initiative-order.js';
 import { runNpcTurnsIfNpcHolds } from '../../../services/combat/npc-turn-drain.js';
-import { readPendingCombatEntry } from '../../../services/combat/pending-combat-entry.js';
+import {
+  readPendingCombatEntry,
+  saveHeldWords,
+} from '../../../services/combat/pending-combat-entry.js';
 import { SmiteChoiceRequired } from '../../../services/combat/smite-choice.js';
 import { loadActiveTacticalMap } from '../../../services/combat/tactical-map-store.js';
+import {
+  explainUnprepared,
+  unpreparedCastRows,
+} from '../../../services/combat/unprepared-spells.js';
 
 const encounterIdParams = t.Object({
   encounterId: t.String({ minLength: 1, maxLength: 255 }),
@@ -49,7 +58,9 @@ function mapIntentError(set: any, error: unknown, logContext: Record<string, unk
     set.status = error.statusCode;
     if (error.statusCode >= 500) {
       logIntentFailure(error, logContext);
-      return { error: error.code === 'smite_lookup_unavailable' ? error.message : 'Combat action failed' };
+      return {
+        error: error.code === 'smite_lookup_unavailable' ? error.message : 'Combat action failed',
+      };
     }
     // A 4xx refusal used to leave no line, so the one a player saw had no reason code in the log
     // to match it against (#2374).
@@ -143,6 +154,21 @@ export const intentRoutes = new Elysia()
       }
       try {
         const legalActions = await getLegalCombatActions(params.encounterId, user.userId);
+        const actions: Array<{ type: string } & Record<string, unknown>> = legalActions.actions;
+        // #2396: a spell that reaches no foe from here says so before the press.
+        await greyOutOfReach(access.encounter?.sessionId, legalActions.actorId, actions);
+        // #2373: the spells say how many slots are left, and a spell without a slot stays, greyed.
+        const noSlot = await castMenuSlots(legalActions.actorId, actions);
+        // #2327: a spell that is not prepared today stands in the Cast menu, greyed, with the reason.
+        // As for the other greyed rows: not when the Action, which Dodge needs too, is gone.
+        if (legalActions.actions.some((action) => action.type === 'dodge')) {
+          const endTurn = actions.findIndex((action) => action.type === 'end_turn');
+          const rows = [
+            ...noSlot,
+            ...(await unpreparedCastRows(params.encounterId, legalActions.actorId)),
+          ];
+          actions.splice(endTurn < 0 ? actions.length : endTurn, 0, ...rows);
+        }
         // #2569: one info line per legal-actions response with option-type counts.
         // Counts only — no bodies, no user text.
         const optionTypeCounts: Record<string, number> = {};
@@ -249,7 +275,9 @@ export const intentRoutes = new Elysia()
             ? await readPendingSmite(params.encounterId, user.userId).catch((error: unknown) => {
                 if (submitted.type === 'dash' || submitted.type === 'move') {
                   throw new AppError(
-                    503, 'Combat state is temporarily unavailable. Retry your action.', 'smite_lookup_unavailable',
+                    503,
+                    'Combat state is temporarily unavailable. Retry your action.',
+                    'smite_lookup_unavailable',
                   );
                 }
                 throw error;
@@ -266,7 +294,11 @@ export const intentRoutes = new Elysia()
           });
         }
         const smiteChoice = pendingSmite
-          ? { id: pendingSmite.id, slotLevels: pendingSmite.continuation.slotLevels, targetId: pendingSmite.continuation.intent.targetId }
+          ? {
+              id: pendingSmite.id,
+              slotLevels: pendingSmite.continuation.slotLevels,
+              targetId: pendingSmite.continuation.intent.targetId,
+            }
           : undefined;
         // A proposal claims nothing and resolves nothing: it answers what the attack would be
         // so the player can roll their own die against real numbers. Routed here rather than
@@ -312,7 +344,11 @@ export const intentRoutes = new Elysia()
           claimed = true;
           claimToken = claim.claimToken;
         }
-        if (submitted.type === 'attack' && submitted.offerSmite && (!claimed || payload.origin !== 'action_bar')) {
+        if (
+          submitted.type === 'attack' &&
+          submitted.offerSmite &&
+          (!claimed || payload.origin !== 'action_bar')
+        ) {
           throw new BusinessLogicError('This Divine Smite choice needs a keyed player attack.');
         }
         const smiteDecision = submitted.type === 'attack' ? submitted.smiteChoiceId : undefined;
@@ -320,7 +356,8 @@ export const intentRoutes = new Elysia()
           const slot = submitted.type === 'attack' ? submitted.divineSmiteSlotLevel : undefined;
           if (
             payload.origin !== 'action_bar' ||
-            !pendingSmite || pendingSmite.id !== smiteDecision ||
+            !pendingSmite ||
+            pendingSmite.id !== smiteDecision ||
             (slot !== undefined && !pendingSmite.continuation.slotLevels.includes(slot))
           ) {
             throw new BusinessLogicError('That Divine Smite choice is unavailable.');
@@ -328,7 +365,8 @@ export const intentRoutes = new Elysia()
           submitted = resumeSmite(pendingSmite.continuation, slot);
         } else if (pendingSmite && submitted.type === 'attack') {
           const response = { accepted: true, result: { smiteChoice }, engineRows: [] };
-          if (dedupeId) await storeIntentResponse(params.encounterId, dedupeId, response, claimToken);
+          if (dedupeId)
+            await storeIntentResponse(params.encounterId, dedupeId, response, claimToken);
           return response;
         }
         // A player acting while a creature still holds the turn gets the creature run first.
@@ -343,16 +381,17 @@ export const intentRoutes = new Elysia()
           typeof payload.playerInput === 'string' && payload.playerInput.trim().length > 0
             ? payload.playerInput
             : undefined;
-        const missedSmite = pendingSmite && submitted.type === 'end_turn'
-          ? await executeCombatIntent(
-              params.encounterId,
-              resumeSmite(pendingSmite.continuation),
-              user.userId,
-              'dm',
-              payload.dmStartedAt,
-              'action_bar',
-            )
-          : null;
+        const missedSmite =
+          pendingSmite && submitted.type === 'end_turn'
+            ? await executeCombatIntent(
+                params.encounterId,
+                resumeSmite(pendingSmite.continuation),
+                user.userId,
+                'dm',
+                payload.dmStartedAt,
+                'action_bar',
+              )
+            : null;
         const result = await executeCombatIntent(
           params.encounterId,
           submitted,
@@ -421,21 +460,37 @@ export const intentRoutes = new Elysia()
         }
         return response;
       } catch (cause) {
-        if (cause instanceof SmiteChoiceRequired && claimed && dedupeId && submitted.type === 'attack') {
+        if (
+          cause instanceof SmiteChoiceRequired &&
+          claimed &&
+          dedupeId &&
+          submitted.type === 'attack'
+        ) {
           const response = {
             accepted: true,
-            result: { smiteChoice: { id: dedupeId, slotLevels: cause.slotLevels, targetId: submitted.targetId } },
+            result: {
+              smiteChoice: {
+                id: dedupeId,
+                slotLevels: cause.slotLevels,
+                targetId: submitted.targetId,
+              },
+            },
             engineRows: [],
           };
-          await storeIntentResponse(params.encounterId, dedupeId, {
-            ...response,
-            smiteContinuation: {
-              userId: user.userId,
-              intent: { ...submitted, actionId: submitted.actionId ?? randomUUID() },
-              hit: cause.hit,
-              slotLevels: cause.slotLevels,
+          await storeIntentResponse(
+            params.encounterId,
+            dedupeId,
+            {
+              ...response,
+              smiteContinuation: {
+                userId: user.userId,
+                intent: { ...submitted, actionId: submitted.actionId ?? randomUUID() },
+                hit: cause.hit,
+                slotLevels: cause.slotLevels,
+              },
             },
-          }, claimToken);
+            claimToken,
+          );
           return response;
         }
         // A refused execution (4xx, pre-commit by construction) releases
@@ -448,7 +503,7 @@ export const intentRoutes = new Elysia()
         if (claimed && dedupeId && cause instanceof AppError && cause.statusCode < 500) {
           await releaseIntentClaim(params.encounterId, dedupeId, claimToken);
         }
-        return mapIntentError(set, cause, {
+        return mapIntentError(set, await explainUnprepared(cause, params.encounterId), {
           requestId: requestIdOf(context, request),
           encounterId: params.encounterId,
           intentType: payload.intent.type,
@@ -483,11 +538,14 @@ export const intentRoutes = new Elysia()
         // #913: the open tab polls this route. A generate body that never
         // arrived is still offered here until the player confirms or it expires.
         const pending = await readPendingCombatEntry(params.sessionId, user.userId);
+        // #2402: a page that was loaded again shows the DM's words beside the offer.
+        const wordsId = await saveHeldWords(params.sessionId, user.userId, pending?.heldReply);
         return {
           combat: null,
           initiativeOrder: [],
           tacticalMap: null,
           ...(pending ? { combatEntryPending: pending.pending } : {}),
+          ...(wordsId ? { combatEntryWordsId: wordsId } : {}),
         };
       }
       const state = await CombatEncounterService.getCombatState(encounter.id, user.userId);
@@ -518,13 +576,27 @@ export const intentRoutes = new Elysia()
           };
         }),
       };
-      const pendingSmite = await readPendingSmite(encounter.id, user.userId).catch((error: unknown) => {
-        logger.warn({ msg: 'ACTIVE_COMBAT_SMITE_CHOICE_UNAVAILABLE', encounterId: encounter.id, error });
-        return null;
-      });
+      const pendingSmite = await readPendingSmite(encounter.id, user.userId).catch(
+        (error: unknown) => {
+          logger.warn({
+            msg: 'ACTIVE_COMBAT_SMITE_CHOICE_UNAVAILABLE',
+            encounterId: encounter.id,
+            error,
+          });
+          return null;
+        },
+      );
       return {
         combat,
-        ...(pendingSmite ? { smiteChoice: { id: pendingSmite.id, slotLevels: pendingSmite.continuation.slotLevels, targetId: pendingSmite.continuation.intent.targetId } } : {}),
+        ...(pendingSmite
+          ? {
+              smiteChoice: {
+                id: pendingSmite.id,
+                slotLevels: pendingSmite.continuation.slotLevels,
+                targetId: pendingSmite.continuation.intent.targetId,
+              },
+            }
+          : {}),
         initiativeOrder: buildInitiativeOrder(combat),
         tacticalMap: await loadActiveTacticalMap(params.sessionId),
       };

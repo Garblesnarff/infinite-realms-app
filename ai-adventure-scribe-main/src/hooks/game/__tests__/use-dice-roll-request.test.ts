@@ -3,6 +3,7 @@
 import { renderHook, act } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
+import { rollTotalRange } from '../resolve-dialog-roll';
 import { useDiceRollRequest, isNumericFormula } from '../use-dice-roll-request';
 
 import { useCharacter } from '@/contexts/CharacterContext';
@@ -227,6 +228,42 @@ describe('useDiceRollRequest', () => {
       result.current.handleManualSubmit();
     });
     expect(mockOnManualResult).not.toHaveBeenCalled();
+  });
+
+  it('refuses a total that the dice cannot give, and says which totals they can (#2383)', () => {
+    const request = { ...defaultRequest, type: 'damage' as const, formula: '1d20+4' };
+    const { result } = renderHook(() =>
+      useDiceRollRequest({ request, onResult: mockOnManualResult }),
+    );
+    for (const typed of ['57', '25', '4']) {
+      act(() => result.current.setManualResult(typed));
+      act(() => result.current.handleManualSubmit());
+      expect(result.current.manualError).toBe('Your roll is 1d20+4. Enter a total from 5 to 24.');
+    }
+    expect(mockOnManualResult).not.toHaveBeenCalled();
+    act(() => result.current.setManualResult('24'));
+    act(() => result.current.handleManualSubmit());
+    expect(mockOnManualResult).toHaveBeenCalledWith(24);
+  });
+
+  it.each([
+    ['1d20+4', { min: 5, max: 24 }],
+    ['d20', { min: 1, max: 20 }],
+    ['1d20 - 3', { min: 1, max: 17 }],
+    ['2d6+1d8+3', { min: 6, max: 23 }],
+    ['2d20kh1+5', { min: 6, max: 25 }],
+    ['4d6k3', { min: 3, max: 18 }],
+    // Not read here: every total from 1 on stays allowed, as before.
+    ['+4', null],
+    ['1d%', null],
+    ['2d6!', null],
+    ['', null],
+  ])('reads the lowest and the highest total of %s', (formula, range) => {
+    expect(rollTotalRange(formula)).toEqual(range);
+  });
+
+  it('gives room for the bonus of the player when the dialog does not know it (#2383)', () => {
+    expect(rollTotalRange('1d20+0', true)).toEqual({ min: 1, max: 37 });
   });
 
   it('refuses a typed total above 20 on an engine prompt with a message (#115)', () => {

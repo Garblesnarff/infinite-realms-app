@@ -13,6 +13,12 @@ import { getOwnedCampaignSessionNumbers } from '../session/owned-campaign-sessio
 import { SessionService, buildSessionInsertValues } from '../session-service.js';
 
 // #1592: the owner-scoped rank is computed by the shared helper (its own real-DB test covers it).
+// The link is read from the database; own-hero-start-2326.real-db.test.ts covers it.
+vi.mock('../session/session-start.js', () => ({
+  starterLinkOfCampaign: async () => null,
+  endOldAdventureState: async () => undefined,
+}));
+
 vi.mock('../session/owned-campaign-session-numbers.js', () => ({
   getOwnedCampaignSessionNumbers: vi.fn(async () => new Map<string, number>()),
 }));

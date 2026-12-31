@@ -489,6 +489,32 @@ describe('a dying hero rolls at once (#2178)', () => {
     expect(saves()[0].d20).toBe(13);
   });
 
+  it('the panel says what the die did, and forgets it when the hero stands again (#2402)', async () => {
+    const count = (successes: number, failures: number) => ({
+      ...HERO,
+      status: { ...HERO.status, deathSavesSuccesses: successes, deathSavesFailures: failures },
+    });
+    const words = () => screen.queryByTestId('dying-panel-last-save')?.textContent ?? null;
+    await mount(board('ape', count(0, 1)));
+    onIntent = (intent) => {
+      h.store.set(board('ape', count(0, 2), 4));
+      return saved(intent, { ...SAVE, roll: 7, isSuccess: false, successes: 0, failures: 2 });
+    };
+    expect(words()).toBe('');
+    await act(async () => {
+      h.store.set(board('hero', count(0, 1)));
+    });
+    await waitFor(() => expect(prompts).toHaveLength(1));
+    await act(async () => {
+      settlePrompt!({ d20: 7 });
+    });
+    await waitFor(() => expect(words()).toBe('Last roll: 7. Failed. 2 of 3.'));
+    // Healed, then down again with the same count: the old roll is not of this fall.
+    await act(async () => h.store.set(board('ape', standing, 5)));
+    await act(async () => h.store.set(board('ape', count(0, 2), 5)));
+    expect(words()).toBe('');
+  });
+
   it('the prompt does not wait for the memory recall of its own turn', async () => {
     await mount(board('ape', HERO));
     const recall = deferred();

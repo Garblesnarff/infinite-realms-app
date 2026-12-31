@@ -8,7 +8,7 @@ export const monk: CharacterClass = {
   name: 'Monk',
   description:
     'A master of martial arts, harnessing inner power and achieving physical perfection.',
-  backgroundImage: '/images/classes/monk-class-card-background.png',
+  backgroundImage: '/images/classes/monk-class-card-background.webp',
   hitDie: 8,
   primaryAbility: 'dexterity' as keyof AbilityScores,
   savingThrowProficiencies: ['strength', 'dexterity'] as (keyof AbilityScores)[],

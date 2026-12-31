@@ -859,10 +859,10 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
   it('refuses a subclass the hero does not owe or may not take', async () => {
     const { id } = await createHero('Fighter', 3);
     const { id: cleric } = await createHero('Cleric', 4);
-    // The wizard offers names the subclass table does not know.
+    // The wizard's choice string alone counts for a domain that has features.
     await db
       .update(characters)
-      .set({ classFeatures: { 'divine-domain': { choice: 'Storm Domain: thunder' } } })
+      .set({ classFeatures: { 'divine-domain': { choice: 'War Domain: battle' } } })
       .where(eq(characters.id, cleric));
     const { id: veteran } = await createHero('Fighter', 5);
     await db.insert(characterSubclasses).values({
@@ -888,7 +888,8 @@ describeWithDb('POST /v1/characters/:id/level-up (#2213)', () => {
     }
     expect(await subclassFeatures(id, 'Champion')).toEqual([]);
     expect(await owedBy(veteran)).toEqual([]);
-    expect(await owedBy(cleric)).toEqual(['cantrips 4']);
+    // #2327: this Cleric has no cantrip at all, so the first level that owes one is level 1.
+    expect(await owedBy(cleric)).toEqual(['cantrips 1']);
 
     // The older subclass route no longer believes the level it is sent.
     const early = await request(`/v1/class-features/characters/${novice}/subclass`, {

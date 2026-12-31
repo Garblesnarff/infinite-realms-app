@@ -606,7 +606,7 @@ describe('D3: combat options use the real response hook (#2547)', () => {
     render(<Game />);
     fireEvent.click(await screen.findByRole('button', { name: /Cast Chill Touch/ }));
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Action already used this turn');
+    expect(alert).toHaveTextContent('You have already used your action this turn.');
     expect(vi.mocked(AIService.chatWithDM)).not.toHaveBeenCalled();
     expect(response).toBeUndefined();
     const end = screen.getByRole('button', { name: /End turn/ });
@@ -816,7 +816,7 @@ describe('D3: combat options use the real response hook (#2547)', () => {
     render(<Game />);
     fireEvent.click(await screen.findByRole('button', { name: /Attack with Quarterstaff/ }));
     const alert = await screen.findByRole('alert');
-    expect(alert).toHaveTextContent('Action already used this turn');
+    expect(alert).toHaveTextContent('You have already used your action this turn.');
     expect(vi.mocked(AIService.chatWithDM)).not.toHaveBeenCalled();
     expect(response).toBeUndefined();
     const end = screen.getByRole('button', { name: /End turn/ });

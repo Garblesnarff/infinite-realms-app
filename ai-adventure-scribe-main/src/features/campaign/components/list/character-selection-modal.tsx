@@ -3,7 +3,9 @@ import React from 'react';
 
 import { PlayableCharacterCard } from './character-selection/PlayableCharacterCard';
 import { StarterTemplateCard } from './character-selection/StarterTemplateCard';
+import { isAnotherAdventure } from '../../../../../shared/hero-adventure-rule';
 
+import { KeepHeroLegendNotice } from '@/components/character-creation/KeepHeroLegendNotice';
 import { CharacterSelectionSkeleton } from '@/components/skeletons/CharacterSelectionSkeleton';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,10 +15,21 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { useCharacterSelection } from '@/features/campaign/hooks/use-character-selection';
+import {
+  type Character,
+  useCharacterSelection,
+} from '@/features/campaign/hooks/use-character-selection';
+import { storyHeroName } from '@/features/campaign/running-stories';
+import {
+  existingCampaignId,
+  useIsFreePlan,
+  useSessionsForFreeRule,
+} from '@/features/session-start/use-free-hero-adventures';
 import { ContinueOrStartOverDialog } from '@/pages/ContinueOrStartOverDialog';
 import { SAVED_GAME_DIALOG } from '@/pages/saved-game-dialog';
+import { relativeLastPlayed } from '@/pages/saved-playthroughs';
 import { SavedPlaythroughList } from '@/pages/SavedPlaythroughList';
+import { isFallenCharacter } from '@/utils/character/vital-state';
 
 interface CharacterSelectionModalProps {
   isOpen: boolean;
@@ -47,6 +60,9 @@ const CharacterSelectionModal: React.FC<CharacterSelectionModalProps> = ({
     templates,
     characters,
     accountCharacters,
+    allCampaigns,
+    runningStories = [],
+    continueStory = () => undefined,
     loadError,
     retryLoad,
     handleSelectTemplate,
@@ -69,29 +85,88 @@ const CharacterSelectionModal: React.FC<CharacterSelectionModalProps> = ({
     campaignName,
   });
 
+  // #2314: on Free a hero of another campaign cannot come here, unless he has played here before.
+  const offersRoster = !isStarterCampaign && Boolean(accountCharacters?.length);
+  const { rows: sessionsHere, isLoading: sessionsHereLoading } = useSessionsForFreeRule(
+    { campaignId },
+    useIsFreePlan() && isOpen && offersRoster,
+  );
+  const isLocked = (character: Character): boolean =>
+    sessionsHere !== null &&
+    isAnotherAdventure(
+      {
+        homeCampaignId: existingCampaignId(character.campaign_id, allCampaigns),
+        playedCampaignIds: sessionsHere
+          .filter((row) => row.character_id === character.id)
+          .map((row) => row.campaign_id),
+      },
+      campaignId,
+    );
+
   // Templates successfully loaded on a starter campaign. (A failed or empty
   // template load keeps the #2193 failure state.) Typed as T[] | undefined
   // (not boolean) so the ternary below narrows it for TS.
   const starterTemplates =
     isStarterCampaign && templates && templates.length > 0 ? templates : undefined;
 
+  const hasStories = !isLoading && !sessionsHereLoading && runningStories.length > 0;
+
   return (
     <>
       <Dialog open={isOpen} onOpenChange={onClose}>
         <DialogContent className="max-w-2xl max-h-[80vh] overflow-y-auto">
-          <DialogHeader>
+          <DialogHeader className="px-12 sm:pl-0">
             <DialogTitle>
-              {isStarterCampaign ? 'Choose your hero' : 'Choose your character'}
+              {hasStories
+                ? 'Play'
+                : isStarterCampaign
+                  ? 'Choose your hero'
+                  : 'Choose your character'}
             </DialogTitle>
             <DialogDescription>
-              {isStarterCampaign
-                ? `Choose a ready-made hero for "${campaignName}"`
-                : `Select a character to play in "${campaignName}"`}
+              {hasStories
+                ? `Continue your story, or start a new one in "${campaignName}"`
+                : isStarterCampaign
+                  ? `Choose a ready-made hero for "${campaignName}"`
+                  : `Select a character to play in "${campaignName}"`}
             </DialogDescription>
           </DialogHeader>
 
+          {/* #2344: the stories that go on come first; a hero below starts a new one. */}
+          {hasStories && (
+            <section aria-labelledby="running-stories" className="mt-4 space-y-3">
+              <h3 id="running-stories" className="font-semibold text-foreground">
+                Continue your story
+              </h3>
+              <ul className="space-y-2">
+                {runningStories.map((story) => (
+                  <li key={story.id}>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={isCreating}
+                      className="h-auto min-h-11 w-full flex-col items-start gap-0 whitespace-normal break-words py-2 text-left"
+                      onClick={() => continueStory(story)}
+                    >
+                      <span className="text-base font-semibold">
+                        {`Continue as ${storyHeroName(story) ?? 'your hero'}`}
+                      </span>
+                      <span className="text-sm">
+                        {`Session ${story.session_number ?? 1}, ${relativeLastPlayed(
+                          story.updated_at ? String(story.updated_at) : null,
+                          Date.now(),
+                        )}`}
+                      </span>
+                    </Button>
+                  </li>
+                ))}
+              </ul>
+              <h3 className="pt-3 font-semibold text-foreground">Start a new story</h3>
+            </section>
+          )}
+
           <div className="mt-4">
-            {isLoading ? (
+            {isLoading || sessionsHereLoading ? (
               <CharacterSelectionSkeleton />
             ) : loadError ? (
               <div className="text-center py-8" role="alert">
@@ -115,15 +190,26 @@ const CharacterSelectionModal: React.FC<CharacterSelectionModalProps> = ({
               </div>
             ) : !isStarterCampaign && characters && characters.length > 0 ? (
               // Show user's characters
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {characters.map((character) => (
-                  <PlayableCharacterCard
-                    key={character.id}
-                    character={character}
-                    onSelect={startGameWithCharacter}
-                    getModifier={getModifier}
-                  />
-                ))}
+              <div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {characters.map((character) => (
+                    <PlayableCharacterCard
+                      key={character.id}
+                      character={character}
+                      onSelect={startGameWithCharacter}
+                      getModifier={getModifier}
+                    />
+                  ))}
+                </div>
+                {/* #2326: a dead hero starts nothing, so there must be a way to a new one. */}
+                {characters.every(isFallenCharacter) && (
+                  <div className="text-center mt-6">
+                    <Button onClick={handleCreateCharacter}>
+                      <Plus className="h-4 w-4 mr-2" />
+                      Create a New Character
+                    </Button>
+                  </div>
+                )}
               </div>
             ) : !isStarterCampaign && accountCharacters && accountCharacters.length > 0 ? (
               // Nothing is bound to this campaign yet: offer the account roster (#2142).
@@ -131,9 +217,15 @@ const CharacterSelectionModal: React.FC<CharacterSelectionModalProps> = ({
               // template load failed, and hiding that behind "Use here" is wrong.
               <div>
                 <p className="text-muted-foreground mb-4">
-                  No characters are linked to this campaign yet. Use one of your characters here, or
-                  create a new one.
+                  {accountCharacters.every(isLocked)
+                    ? 'No characters are linked to this campaign yet. Your heroes stay in their own adventures.'
+                    : 'No characters are linked to this campaign yet. Use one of your characters here, or create a new one.'}
                 </p>
+                {accountCharacters.some(isLocked) && (
+                  <div className="mb-4">
+                    <KeepHeroLegendNotice />
+                  </div>
+                )}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {accountCharacters.map((character) => (
                     <PlayableCharacterCard
@@ -142,6 +234,7 @@ const CharacterSelectionModal: React.FC<CharacterSelectionModalProps> = ({
                       onSelect={startGameWithCharacter}
                       getModifier={getModifier}
                       actionLabel="Use here"
+                      locked={isLocked(character)}
                     />
                   ))}
                 </div>

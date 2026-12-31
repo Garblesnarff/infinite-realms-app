@@ -7,7 +7,7 @@ export const druid: CharacterClass = {
   id: 'druid',
   name: 'Druid',
   description: 'A priest of nature, wielding elemental forces and transforming into animals.',
-  backgroundImage: '/images/classes/druid-class-card-background.png',
+  backgroundImage: '/images/classes/druid-class-card-background.webp',
   hitDie: 8,
   primaryAbility: 'wisdom' as keyof AbilityScores,
   savingThrowProficiencies: ['intelligence', 'wisdom'] as (keyof AbilityScores)[],

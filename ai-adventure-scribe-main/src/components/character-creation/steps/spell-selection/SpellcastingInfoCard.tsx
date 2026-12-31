@@ -1,16 +1,19 @@
 import { BookOpen, Info } from 'lucide-react';
 import React from 'react';
 
-import type { CharacterClass } from '@/types/character';
+import type { Character, CharacterClass } from '@/types/character';
 import type { getSpellcastingInfo } from '@/utils/spell-validation';
 
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { calculateSpellsKnown } from '@/data/spellcastingFeatures';
+import { wizardSpellcastingModifier } from '@/utils/character/spellcasting-modifier';
 import { getSpellValidationRules } from '@/utils/spell-validation';
 
 interface SpellcastingInfoCardProps {
   currentClass: CharacterClass | undefined;
   spellcastingInfo: ReturnType<typeof getSpellcastingInfo> | null;
   totalRacialCantrips: number;
+  character: Character | null;
 }
 
 /**
@@ -21,7 +24,17 @@ const SpellcastingInfoCard: React.FC<SpellcastingInfoCardProps> = ({
   currentClass,
   spellcastingInfo,
   totalRacialCantrips,
+  character,
 }) => {
+  // #2373: the same number that the next step asks for, with the ability modifier.
+  const prepares =
+    spellcastingInfo?.spellsPrepared || spellcastingInfo?.hasSpellbook
+      ? calculateSpellsKnown(
+          currentClass?.name ?? '',
+          character?.level || 1,
+          wizardSpellcastingModifier(character),
+        )
+      : undefined;
   return (
     <Card>
       <CardHeader>
@@ -73,7 +86,7 @@ const SpellcastingInfoCard: React.FC<SpellcastingInfoCardProps> = ({
             <div className="flex items-start gap-2">
               <Info className="w-4 h-4 text-infinite-teal mt-0.5 flex-shrink-0" />
               <div className="text-sm text-foreground/80 space-y-1">
-                {getSpellValidationRules(currentClass).map((rule, index) => (
+                {getSpellValidationRules(currentClass, prepares).map((rule, index) => (
                   <p key={index}>{rule}</p>
                 ))}
               </div>

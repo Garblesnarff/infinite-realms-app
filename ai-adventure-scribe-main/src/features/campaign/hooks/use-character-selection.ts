@@ -5,12 +5,20 @@ import { useNavigate } from 'react-router-dom';
 import { abilityModifier } from '../../../../shared/ability-modifier';
 import { resolveStarterCampaignIdFromSessionList } from '../../../../shared/session-list-contract';
 
+import type { SessionListApiRow } from '../../../../shared/session-list-contract';
+
 import { useAuth } from '@/contexts/AuthContext';
+import {
+  type CampaignListRow,
+  useCampaignsList,
+} from '@/features/campaign/hooks/use-campaigns-list';
+import { loadStories, storyTarget } from '@/features/campaign/running-stories';
 import { listStartableHeroRows } from '@/features/campaign/start-heroes';
 import {
   loadPairSessionStart,
   sessionStartGameTarget,
 } from '@/features/session-start/session-start-decision';
+import { isFreePlan } from '@/features/session-start/use-free-hero-adventures';
 import { useToast } from '@/hooks/use-toast';
 import logger from '@/lib/logger';
 import { type ContinuePrompt } from '@/pages/ContinueOrStartOverDialog';
@@ -29,6 +37,8 @@ export interface Character {
   race: string;
   class: string;
   level: number;
+  /** The campaign the hero was made for. */
+  campaign_id?: string | null;
   avatar_url?: string | null;
   background_image?: string | null;
   character_stats?: {
@@ -40,6 +50,7 @@ export interface Character {
     charisma?: number;
     armor_class?: number;
     max_hit_points?: number;
+    vital_state?: string | null;
   };
 }
 
@@ -93,6 +104,11 @@ export interface UseCharacterSelectionReturn {
    * heroes are the campaign's templates only (#1740).
    */
   accountCharacters: Character[] | undefined;
+  /** On Free, next to the roster: a hero's own campaign counts only while it exists (#2314). */
+  allCampaigns?: CampaignListRow[];
+  /** The stories that go on in this campaign, the last played first (#2344). */
+  runningStories?: SessionListApiRow[];
+  continueStory?: (story: SessionListApiRow) => void;
   loadError: Error | null;
   retryLoad: () => void;
   starterCampaignId: string | null | undefined;
@@ -129,7 +145,7 @@ export function useCharacterSelection({
 }: UseCharacterSelectionProps): UseCharacterSelectionReturn {
   const navigate = useNavigate();
   const { toast } = useToast();
-  const { user } = useAuth();
+  const { user, userPlan } = useAuth();
   const [isCreating, setIsCreating] = useState(false);
   // #209: synchronous in-flight guard. setIsCreating is async, so two fast
   // clicks (double-click / double-tap) both read isCreating=false and create
@@ -223,7 +239,27 @@ export function useCharacterSelection({
     enabled: !!user?.id && isOpen && !isStarterCampaign && boundListEmpty,
   });
 
-  const isLoading = boundLoading || (boundListEmpty && accountLoading);
+  const { data: allCampaigns, isLoading: campaignsLoading } = useCampaignsList({
+    enabled: isFreePlan(userPlan) && isOpen && !isStarterCampaign && boundListEmpty,
+  });
+
+  // When this read fails the heroes are offered as before, and a pick still asks about a saved game.
+  const { data: runningStories, isLoading: storiesLoading } = useQuery({
+    queryKey: ['campaign', campaignId, 'runningStories', user?.id],
+    queryFn: ({ client }) => loadStories({ client, userId: user?.id }, campaignId),
+    enabled: !!user?.id && isOpen,
+    staleTime: 0, // The player comes back to this page from the game.
+    retry: false,
+  });
+  const continueStory = (story: SessionListApiRow): void => {
+    const target = storyTarget(story);
+    if (!target) return;
+    onClose();
+    navigate(target);
+  };
+
+  const isLoading =
+    storiesLoading || boundLoading || (boundListEmpty && (accountLoading || campaignsLoading));
   const loadError = boundError || (boundListEmpty ? (accountError as Error | null) : null);
   const retryLoad = (): void => {
     if (starterLinkError) {
@@ -444,6 +480,9 @@ export function useCharacterSelection({
     templates,
     characters,
     accountCharacters: boundListEmpty ? accountCharacters : undefined,
+    allCampaigns,
+    runningStories,
+    continueStory,
     loadError,
     retryLoad,
     starterCampaignId,

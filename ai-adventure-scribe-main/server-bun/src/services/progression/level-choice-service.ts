@@ -24,7 +24,11 @@ import {
   characterSubclasses,
 } from '../../../../db/schema/index';
 import { transactionContext } from '../../../../db/transaction-context';
-import { hasSubclassFeatureChoice } from '../../../../shared/class-feature-choices';
+import {
+  FIRST_LEVEL_SUBCLASSES,
+  hasSubclassFeatureChoice,
+  storedFirstLevelSubclass,
+} from '../../../../shared/class-feature-choices';
 import { invocationRefusal, type InvocationHero } from '../../../../shared/eldritch-invocations';
 import { huntersPreyOption } from '../../../../shared/hunters-prey';
 import {
@@ -34,6 +38,7 @@ import {
   owedLevelChoices,
   owesOtherListSpells,
   SRD_SUBCLASSES,
+  SUBCLASS_CHOICE_LEVELS,
   type AbilityScoreIncreases,
   type FeaturePickHero,
   type LevelChoice,
@@ -106,6 +111,38 @@ const FEATURE_PICKS: readonly LevelChoice['kind'][] = [
   'metamagic',
 ];
 
+/** #2413: the sheet and a backup read the wizard's choice string, so it says the new pick too. */
+async function storeSubclassChoice(character: Character, className: string): Promise<void> {
+  const own = FIRST_LEVEL_SUBCLASSES[className as keyof typeof FIRST_LEVEL_SUBCLASSES];
+  if (!storedFirstLevelSubclass(character.classFeatures, className)) return;
+  const features = character.classFeatures as Record<string, object>;
+  await db
+    .update(characters)
+    .set({
+      classFeatures: {
+        ...features,
+        [own.featureId]: { ...features[own.featureId], choice: own.option },
+      },
+    })
+    .where(eq(characters.id, character.id));
+}
+
+/**
+ * #2413: the subclass of a level-1 pick that gives nothing, or undefined. The wizard once offered
+ * names with no feature in the library. The recorded row wins over the wizard's choice string.
+ */
+async function emptySubclassOf(
+  character: Character,
+  className: string,
+  recorded: string | undefined,
+): Promise<string | undefined> {
+  if (SUBCLASS_CHOICE_LEVELS[className] !== 1) return undefined;
+  const held = recorded ?? storedFirstLevelSubclass(character.classFeatures, className);
+  if (!held || held === SRD_SUBCLASSES[className]) return undefined;
+  const features = await SubclassService.subclassFeaturesUpTo(className, held, 20);
+  return features.length === 0 ? held : undefined;
+}
+
 async function owedChoicesOf(character: Character): Promise<OwedLevelChoice[]> {
   // A hero with two classes owes only the picks inside a class feature (#2261). The others count the
   // hero's own level, so they wait for a level-up that knows both classes.
@@ -135,6 +172,7 @@ async function owedChoicesOf(character: Character): Promise<OwedLevelChoice[]> {
     hasSubclass: Boolean(subclass) || hasSubclassFeatureChoice(character.classFeatures),
     abilityScoreLevelsDone: done.map((row) => row.level),
     subclassName: subclass?.name,
+    emptySubclass: await emptySubclassOf(character, className, subclass?.name),
     spellsHeld: await countClassSpells(character, className),
     featurePicks: await featurePickHero(character, [{ className, level: character.level }]),
   });
@@ -247,7 +285,8 @@ export class LevelChoiceService {
         }
         let result: Omit<LevelChoiceResult, 'owed'> = { raised: {}, hitPointsGained: 0 };
         if (choice.kind === 'subclass') {
-          result = await this.takeSubclass(character, userId, choice.subclassName);
+          const held = entry.kind === 'subclass' ? entry.held : undefined;
+          result = await this.takeSubclass(character, userId, choice.subclassName, held);
         } else if (choice.kind === 'ability-score') {
           result = await this.raiseAbilityScores(character, choice);
         } else if (choice.kind === 'hunters-prey') {
@@ -286,6 +325,7 @@ export class LevelChoiceService {
     character: Character,
     userId: string,
     subclassName: string,
+    held: string | undefined,
   ): Promise<Omit<LevelChoiceResult, 'owed'>> {
     const className = findSrdClass(character.class)?.name;
     if (!className || SRD_SUBCLASSES[className] !== subclassName) {
@@ -293,12 +333,25 @@ export class LevelChoiceService {
         reason: 'not_allowed',
       });
     }
+    // #2413: the empty subclass gave no feature and no spell, so only its row goes.
+    if (held) {
+      await db
+        .delete(characterSubclasses)
+        .where(
+          and(
+            eq(characterSubclasses.characterId, character.id),
+            eq(characterSubclasses.className, className),
+          ),
+        );
+    }
     const { hitPointsGained } = await SubclassService.setSubclass({
       characterId: character.id,
       className,
       subclassName,
       userId,
     });
+    // After the hit points: they are counted from what the old choice string said.
+    if (held) await storeSubclassChoice(character, className);
     return { raised: {}, hitPointsGained };
   }
 

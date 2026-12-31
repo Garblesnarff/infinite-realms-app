@@ -1,6 +1,7 @@
 import { Sparkles, Wand2, Users, Info } from 'lucide-react';
 import React from 'react';
 
+import { FightMarkLine } from './FightMark';
 import SpellCard from './SpellCard';
 
 import type { Spell } from '@/types/character';
@@ -148,6 +149,7 @@ const SpellCategorySection: React.FC<SpellCategorySectionProps> = ({
           </div>
         ) : (
           <div className="space-y-3">
+            <FightMarkLine />
             {spells.map((spell) => {
               const isSelected = selectedSpells.includes(spell.id);
               const isDisabled = !isSelected && selectedCount >= maxSpells;

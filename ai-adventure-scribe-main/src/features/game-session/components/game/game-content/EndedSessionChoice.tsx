@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 
 import { Button } from '@/components/ui/button';
 import { stripAssetTags } from '@/lib/utils';
-import { userDataApi } from '@/services/user-data-api';
+import { UserDataApiRequestError, userDataApi } from '@/services/user-data-api';
 
 /**
  * #1669: the choice a hero gets when a new session would otherwise start by itself. It is shown
@@ -22,6 +22,16 @@ type ResumableRow = {
   end_time: string | null;
   current_scene_description: string | null;
 };
+
+const LIST_FAILED =
+  'We could not load this hero’s sessions. Reload the page to see them, or start a new session.';
+const RESUME_FAILED = 'We could not open that session. Please try again.';
+
+/** Why the server refuses to resume a session (409). It is written for the player. */
+function refusalOf(error: unknown): string | null {
+  if (!(error instanceof UserDataApiRequestError) || error.status !== 409) return null;
+  return typeof error.payload.error === 'string' ? error.payload.error : null;
+}
 
 const MISSING_HERO = 'This link has no hero. Pick a hero first.';
 
@@ -66,9 +76,8 @@ export function EndedSessionChoice({
         // Newest first: the session number decides the order, not the order the server returned.
         setRows([...list].sort((a, b) => (b.session_number ?? 0) - (a.session_number ?? 0)));
       },
-      (err: unknown) => {
-        if (cancelled) return;
-        setLoadError(err instanceof Error ? err.message : 'Could not load this hero’s sessions.');
+      () => {
+        if (!cancelled) setLoadError(LIST_FAILED);
       },
     );
     return () => {
@@ -99,7 +108,7 @@ export function EndedSessionChoice({
       // Full load of the game for the reopened session, so every part of the screen starts from it.
       window.location.assign(`/app/game/${campaignId}?character=${characterId}&session=${row.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not resume that session.');
+      setError(refusalOf(err) ?? RESUME_FAILED);
       setBusy(null);
     }
   }

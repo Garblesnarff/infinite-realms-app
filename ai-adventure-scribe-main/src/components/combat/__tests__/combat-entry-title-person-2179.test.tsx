@@ -11,6 +11,13 @@ import {
   type CombatEntryConfirmationSpec,
 } from '@/services/combat/combat-entry-confirmation-bridge';
 
+// The roll prompt on the card reads the hero; these cards need none.
+vi.mock('@/contexts/CharacterContext', () => ({
+  useCharacter: () => ({ state: { character: null }, dispatch: vi.fn() }),
+  useOptionalCharacter: () => undefined,
+}));
+const NO_ROLL = { throwInitiative: vi.fn(), landInitiative: vi.fn(), rolling: false };
+
 /**
  * #2179: "Fight the Aldous?". The DM gives a person in the story an SRD stat block, and the card
  * read every srd: id as a kind of creature. The spec comes from the real client mapper of the
@@ -33,7 +40,9 @@ async function titleFor(name: string, monsterId: string): Promise<string> {
   await answered;
   clearCombatEntryConfirmationHost(host);
   const view = render(
-    <CombatEntryConfirmation confirmation={{ spec: spec!, confirm: vi.fn(), decline: vi.fn() }} />,
+    <CombatEntryConfirmation
+      confirmation={{ spec: spec!, confirm: vi.fn(), decline: vi.fn(), ...NO_ROLL }}
+    />,
   );
   const title = screen.getByRole('dialog').querySelector('p[id]')!.textContent!;
   view.unmount();

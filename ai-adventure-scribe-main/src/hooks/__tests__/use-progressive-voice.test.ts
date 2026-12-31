@@ -50,6 +50,8 @@ describe('useProgressiveVoice', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // jsdom has none, and a run releases the addresses of its clips (#1941).
+    URL.revokeObjectURL = vi.fn();
     window.localStorage.clear();
 
     // Setup useVoiceAudioControl mock

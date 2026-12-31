@@ -20,8 +20,8 @@
  * (#610): the deterministic ending row (`campaign-ending:<session>`) is
  * inserted first, and winning that primary key is what applies the ending.
  * Only the claimer completes the session, through `SessionService.completeSession`
- * — the same completion write the manual flow uses (the manual route also
- * starts chronicle generation; the engine path deliberately does not). If the
+ * — the same completion write the manual flow uses. The chronicle starts when
+ * the ending turn's reply is stored (`placeEndingLineAfterReply`, #2373). If the
  * completion write throws, the claim is released, so a retry can apply once.
  * A declaration that arrives after the ending — a retried turn regenerates
  * its summary, so it will differ — finds the stored row and reports
@@ -299,6 +299,7 @@ export async function applyStoryEnding(input: {
  * sequence number for the session, then broadcast with that number so a
  * live client re-sorts. A no-op when no ending row exists or it is already
  * the session's last row.
+ * #2373: the story is whole now, so its chronicle starts here, once.
  */
 export async function placeEndingLineAfterReply(input: {
   sessionId: string;
@@ -310,6 +311,10 @@ export async function placeEndingLineAfterReply(input: {
   const { and, eq, sql } = await import('drizzle-orm');
   const { dialogueHistory } = await import('../../../../db/schema/index');
   const id = engineLineUuid(`campaign-ending:${sessionId}`);
+  if ((await storedEndingSummary(sessionId)) !== null) {
+    const { startFinishedStoryChronicle } = await import('../session-chronicle.js');
+    startFinishedStoryChronicle({ sessionId, userId: input.userId });
+  }
   const lastSequence = sql`(SELECT MAX(d.sequence_number) FROM dialogue_history d WHERE d.session_id = ${sessionId})`;
   const [row] = await db
     .update(dialogueHistory)

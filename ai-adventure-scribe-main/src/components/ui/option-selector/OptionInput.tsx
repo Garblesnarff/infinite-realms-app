@@ -1,4 +1,4 @@
-import { Sparkles, Loader2 } from 'lucide-react';
+import { Dices } from 'lucide-react';
 
 import type { EnhancementOption, OptionSelection, OptionType } from '@/types/enhancement-options';
 
@@ -15,12 +15,11 @@ interface OptionInputProps<T extends OptionType = OptionType> {
   option: EnhancementOption<T>;
   value?: OptionSelection<T>;
   disabled: boolean;
-  isGenerating: boolean;
   itemLayout: 'list' | 'cards';
   compact: boolean;
   headerId: string;
   handleValueChange: (newValue: OptionSelection<T>['value']) => void;
-  handleAIGenerate: () => Promise<void>;
+  pickByChance: () => void;
 }
 
 /**
@@ -31,44 +30,24 @@ export function OptionInput<T extends OptionType = OptionType>({
   option,
   value,
   disabled,
-  isGenerating,
   itemLayout,
   compact,
   headerId,
   handleValueChange,
-  handleAIGenerate,
+  pickByChance,
 }: OptionInputProps<T>) {
   switch (option.type) {
     case 'single':
-      if (option.aiGenerated) {
+      if (option.byChance) {
         return (
           <div className="space-y-4">
-            <Button
-              onClick={handleAIGenerate}
-              disabled={disabled || isGenerating}
-              className="w-full"
-              variant="outline"
-            >
-              {isGenerating ? (
-                <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                  Generating...
-                </>
-              ) : (
-                <>
-                  <Sparkles className="w-4 h-4 mr-2" />
-                  Generate with AI
-                </>
-              )}
+            <Button onClick={pickByChance} disabled={disabled} className="w-full" variant="outline">
+              <Dices className="w-4 h-4 mr-2" aria-hidden="true" />
+              {value?.value ? 'Pick another by chance' : 'Pick one by chance'}
             </Button>
             {value?.value && (
               <div className="p-3 bg-muted rounded-md">
                 <p className="text-sm">{value.value as string}</p>
-                {value.aiGenerated && (
-                  <Badge variant="secondary" className="mt-2">
-                    AI Generated
-                  </Badge>
-                )}
               </div>
             )}
           </div>

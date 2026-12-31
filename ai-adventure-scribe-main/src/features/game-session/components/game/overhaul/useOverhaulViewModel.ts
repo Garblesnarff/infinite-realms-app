@@ -8,6 +8,7 @@ import { abilityModifier } from '../../../../../../shared/ability-modifier';
 import { MAX_SESSION_COMPANIONS } from '../../../../../../shared/companion-constants';
 import { isCatalogWeaponName } from '../../../../../../shared/equipment-weapon-resolver';
 import { levelUpOwesChoice } from '../../../../../../shared/level-up-choices';
+import { isMilestoneCampaign } from '../../../../../../shared/leveling-mode';
 import { levelUpReady, nextXpThreshold } from '../../../../../../shared/xp-tables';
 import { useCombatHP } from '../use-combat-hp';
 
@@ -39,6 +40,7 @@ import { participantVital } from '@/services/combat/participant-vital';
 import { getCharacterSheetHitPoints } from '@/utils/character/character-sheet-hit-points';
 import { formatClassWithSubclass } from '@/utils/character/class-with-subclass';
 import { resolvePlayerHitPoints } from '@/utils/character/player-hit-points';
+import { SERVER_COUNTS, withServerCounts } from '@/utils/character/server-counts';
 import { getWeaponAttackBonus } from '@/utils/character/weapon-attack-bonus';
 import { getWeaponDamageText } from '@/utils/character/weapon-damage-text';
 import { calculateAllCharacterStats } from '@/utils/character-calculations';
@@ -225,6 +227,10 @@ function trackedUses(
 function sheetClassResources(character: Character, level: number): CharacterResources | undefined {
   if (!character.class?.name) return undefined;
   const resources = getCharacterResources(character.class.name, level);
+  // #2261: with the server's counts, a count is the server's or it is not shown.
+  if (trackedUses(character.classFeatures, SERVER_COUNTS)) {
+    return withServerCounts(resources, (key) => trackedUses(character.classFeatures, key));
+  }
   const lay = trackedUses(character.classFeatures, 'lay_on_hands');
   if (lay?.currentUses !== undefined) {
     resources.layOnHands = {
@@ -567,8 +573,8 @@ export function useOverhaulViewModel(opts?: {
 
   const campaign = campaignState?.campaign ?? null;
   const character = (characterState?.character ?? null) as Character | null;
-  const combatHP = useCombatHP(character?.id);
   const encounter = combatState?.activeEncounter ?? null;
+  const combatHP = useCombatHP(character?.id, encounter?.id ?? null);
   const sessionId = opts?.sessionId;
   const messageRevision = opts?.messages
     ? JSON.stringify(
@@ -682,6 +688,7 @@ export function useOverhaulViewModel(opts?: {
         combatants,
       },
       character: sheet,
+      canLevelUp: !encounter && !isMilestoneCampaign(campaign?.rules_config),
     };
   }, [
     activeCompanions,

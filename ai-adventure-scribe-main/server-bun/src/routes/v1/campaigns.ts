@@ -121,7 +121,13 @@ export const campaignsRoutes = new Elysia({ prefix: '/v1/campaigns' })
       const campaigns = await CampaignService.withStarterStory(
         await CampaignService.listForUser((user as AuthUser).userId),
       );
-      return campaigns.map(mapCampaignToApi);
+      // #2336: the first page puts the last story first. The order here stays newest made first:
+      // the start of a premade takes the first campaign with the adventure's name.
+      const playedAt = await CampaignService.lastPlayedAt(campaigns.map(({ id }) => id));
+      return campaigns.map((campaign) => ({
+        ...mapCampaignToApi(campaign),
+        last_played_at: playedAt.get(campaign.id) ?? null,
+      }));
     } catch (e) {
       logger.error({ msg: 'CAMPAIGNS_LIST error', error: e });
       throw e;

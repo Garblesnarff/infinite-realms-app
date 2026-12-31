@@ -16,7 +16,7 @@
   "starter_template_id": "1019-tavo-brejo",
   "languages": ["Common"],
   "cantrips": "",
-  "known_spells": "alarm, animal-friendship, cure-wounds",
+  "known_spells": "cure-wounds, goodberry, speak-with-animals",
   "prepared_spells": "",
   "gold_pieces": 10,
   "total_level": 3,

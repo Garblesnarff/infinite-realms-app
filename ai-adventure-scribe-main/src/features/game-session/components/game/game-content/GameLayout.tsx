@@ -8,8 +8,11 @@ import { GameLeftPanel } from './GameLeftPanel';
 import { GameMainContent } from './GameMainContent';
 import { GameRightPanel } from './GameRightPanel';
 import { RailOverStoryLayer } from './RailOverStoryLayer';
+import { StoryEndedContext } from './story-ended-context';
 import { TableContextCard } from './TableContextCard';
+import { useBackClosesPanel } from './use-back-closes-panel';
 import { RAILS_SIDE_BY_SIDE, RAIL_OVER_STORY } from './use-game-rails';
+import { closeStoryMap, useOpenStoryMapCampaign } from '../../story-map/story-map-state';
 import { TacticalMapProvider } from '../../tactical/TacticalMapProvider';
 import { resolveCampaignChapterLabel } from '../overhaul/campaign-chapter';
 import { TableBackdrop, TableDefs, TableFelt } from '../table/TableMaterials';
@@ -19,6 +22,7 @@ import type { ExtendedGameSession, SessionStateUpdater } from '@/hooks/game-sess
 
 import { Z_INDEX } from '@/constants/z-index';
 import { useSceneBackground } from '@/contexts/SceneBackgroundContext';
+import { useSmallBackground } from '@/features/campaigns/table/SmallPicture';
 import { useMediaQuery } from '@/hooks/use-media-query';
 
 /**
@@ -124,6 +128,8 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
     }, [tableRollSlot]);
     const [topOffset, setTopOffset] = useState(0);
     const { currentBackgroundUrl, isTransitioning } = useSceneBackground();
+    // The same size as SceneImageBand asks for, so the picture above the story costs no second one.
+    const sceneBackground = useSmallBackground(currentBackgroundUrl, [1200, 1200], 'contain');
 
     const handleRailOverStoryClose = useCallback((): void => {
       setTableDrawerOpen(false);
@@ -134,12 +140,32 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
     // #2517: when the character falls, the end state is the whole page — the
     // panels, tracker and floating controls are not rendered at all.
     const [isFallen, setIsFallen] = useState(false);
+    const [storyEnded, setStoryEnded] = useState(false);
     // Below md an open rail has no column. It opens over the story box instead, which ends
     // where the dock (roll tray + chat box) begins, so no panel can cover the composer (#2281).
     // The floating buttons move into the story box too, off the chat box.
     const overStory = useMediaQuery(RAIL_OVER_STORY);
     const [storyBox, setStoryBox] = useState<HTMLDivElement | null>(null);
     const portalToStory = overStory ? storyBox : null;
+
+    // Below lg every panel lies over the story, so the phone's Back closes it first (#2402).
+    const storyMapOpen = useOpenStoryMapCampaign() !== null;
+    const [closeFightMap, setCloseFightMap] = useState<(() => void) | null>(null);
+    const onMapSheetChange = useCallback((close: (() => void) | null): void => {
+      setCloseFightMap(() => close);
+    }, []);
+    const closePanels = useCallback((): void => {
+      setTableDrawerOpen(false);
+      setShowTracker(false);
+      closeStoryMap();
+      closeFightMap?.();
+    }, [setShowTracker, closeFightMap]);
+    useBackClosesPanel(
+      !tableDesktop &&
+        !isFallen &&
+        (tableDrawerOpen || showTracker || storyMapOpen || closeFightMap !== null),
+      closePanels,
+    );
 
     // Measure sticky nav + breadcrumbs height to constrain viewport
     useLayoutEffect(() => {
@@ -177,7 +203,7 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
       />
     );
 
-    return (
+    const page = (
       <div
         className="ir-table-walnut relative max-w-full overflow-x-hidden bg-background"
         style={{ ['--top-offset' as string]: `${topOffset}px` }}
@@ -186,11 +212,11 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
         <TableDefs />
         <TableBackdrop textured={showTableTexture} />
         {/* Scene background layer */}
-        {currentBackgroundUrl && (
+        {sceneBackground && (
           <div
             className="fixed inset-0 pointer-events-none transition-opacity duration-1000"
             style={{
-              backgroundImage: `url(${currentBackgroundUrl})`,
+              backgroundImage: `url(${sceneBackground})`,
               backgroundSize: 'cover',
               backgroundPosition: 'center',
               opacity: isTransitioning ? 0 : 0.15,
@@ -203,7 +229,7 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
         )}
 
         <div
-          className="w-full h-[calc(100dvh-var(--top-offset,0px))] mobile-bottom-safe overflow-hidden relative flex flex-col"
+          className="w-full h-[calc(100dvh-var(--top-offset,0px)-var(--notice-height,0px))] mobile-bottom-safe overflow-hidden relative flex flex-col"
           style={{ zIndex: Z_INDEX.DROPDOWN }}
         >
           {!isFallen && (
@@ -272,6 +298,7 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
                 onLeftToggle={() => setTableLeftHidden((hidden) => !hidden)}
                 onRightToggle={() => setTableDrawerOpen((open) => !open)}
                 storyBoxRef={setStoryBox}
+                onMapSheetChange={onMapSheetChange}
                 showTracker={showTracker}
                 setShowTracker={setShowTracker}
                 isCombatDetected={isCombatDetected}
@@ -285,6 +312,7 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
                 comfortLevel={comfortLevel}
                 showSafetyInfo={showSafetyInfo}
                 onFallenChange={setIsFallen}
+                onStoryEndedChange={setStoryEnded}
               />
 
               {!isFallen && (
@@ -363,6 +391,7 @@ export const GameLayout: React.FC<GameLayoutProps> = memo(
         </div>
       </div>
     );
+    return <StoryEndedContext.Provider value={storyEnded}>{page}</StoryEndedContext.Provider>;
   },
 );
 

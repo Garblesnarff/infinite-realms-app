@@ -32,6 +32,20 @@ export const newestReplyTop = (el: HTMLElement): number | null => {
   return Math.max(0, top - REPLY_MARGIN);
 };
 
+/** The player's own line, or the server's line for the move that he made on the board (#2402). */
+const isPlayersAct = (message: ChatMessage): boolean =>
+  message.sender === 'player' || message.context?.intent === 'combat_player_result';
+
+/** A line of a fight that tells what somebody did. The line of the initiative is not one. */
+const isFightAct = (message: ChatMessage): boolean => {
+  const cards = message.context?.engineCards;
+  return (
+    message.sender === 'system' &&
+    (Boolean(message.context?.combatEncounterId && message.context.actionId) ||
+      (Array.isArray(cards) && cards.some((card) => card?.kind !== 'initiative')))
+  );
+};
+
 // Instant: `.chat-scroll` is smooth by default, and the positions passed on the way would
 // read as the player scrolling away.
 const jumpTo = (el: HTMLElement, top: number): void => {
@@ -66,6 +80,7 @@ export const useScrollBehavior = (
   // The stream's sizes when it was last placed or scrolled, to tell a layout change from the player.
   const sizesRef = useRef({ content: 0, box: 0 });
   const lastReplyTextRef = useRef<string | null>(null);
+  const shownRepliesRef = useRef<string[]>([]);
   const firstTextRef = useRef<string | null>(null);
   const lastMessageCountRef = useRef(0);
 
@@ -140,31 +155,35 @@ export const useScrollBehavior = (
     if (!el) return;
     // A reply that waits on a roll is off screen (#2280); it is new when it is revealed.
     const withheld = withheldDmRollReplies(messages);
+    const isShownReply = (m: ChatMessage): boolean =>
+      m.sender === 'dm' && !withheld.has(m) && !isEngineRow(m);
     let replyAt = messages.length - 1;
-    while (
-      replyAt >= 0 &&
-      (messages[replyAt].sender !== 'dm' ||
-        withheld.has(messages[replyAt]) ||
-        isEngineRow(messages[replyAt]))
-    )
-      replyAt -= 1;
+    while (replyAt >= 0 && !isShownReply(messages[replyAt])) replyAt -= 1;
     // By text, not id: a saved row replaces the live one and must not move the view again.
     const replyText = messages[replyAt]?.text ?? null;
-    const playerSpokeSince = messages.slice(replyAt + 1).some((m) => m.sender === 'player');
-    // On first view, a line the player sent after the reply is where they are. Later, the reply
-    // can appear behind the line that answered its roll.
+    const movedOnSince = messages.slice(replyAt + 1).some((m) => isPlayersAct(m) || isFightAct(m));
+    // On first view, a line the player sent after the reply is where they are, and so is a blow in
+    // a fight (#2402). Later, the reply can appear behind the line that answered its roll.
     const firstView = lastMessageCountRef.current === 0;
+    // #2402: the newest reply can leave the page, as the words that opened a fight did when it was
+    // seated. The reply before it was read already, so it is not a new one.
+    const shownReplies = messages.filter(isShownReply).map((m) => m.text);
+    const replyLeft =
+      replyText !== null &&
+      lastReplyTextRef.current !== null &&
+      !shownReplies.includes(lastReplyTextRef.current) &&
+      shownRepliesRef.current.includes(replyText);
+    shownRepliesRef.current = shownReplies;
     const isNewReply =
       replyText !== null &&
+      !replyLeft &&
       replyText !== lastReplyTextRef.current &&
-      !(firstView && playerSpokeSince);
+      !(firstView && movedOnSince);
     const isNewLine = messages.length > lastMessageCountRef.current;
     // Older rows load in front; they are not lines that the player just sent.
     const olderLoaded = !firstView && messages[0]?.text !== firstTextRef.current;
     const playerSent =
-      isNewLine &&
-      !olderLoaded &&
-      messages.slice(lastMessageCountRef.current).some((m) => m.sender === 'player');
+      isNewLine && !olderLoaded && messages.slice(lastMessageCountRef.current).some(isPlayersAct);
     firstTextRef.current = messages[0]?.text ?? null;
     lastReplyTextRef.current = replyText;
     lastMessageCountRef.current = messages.length;
@@ -177,7 +196,7 @@ export const useScrollBehavior = (
       else holdBottom(el);
     } else if (isNewReply) holdReply(el);
     // A held reply keeps its first line in view; only the player's own line moves on.
-    else if (!playerSent && holdRef.current === 'reply') holdReply(el);
+    else if (!playerSent && !replyLeft && holdRef.current === 'reply') holdReply(el);
     else holdBottom(el);
   }, [messages, isUserScrolledUp, messagesRef, holdBottom, holdReply]);
 

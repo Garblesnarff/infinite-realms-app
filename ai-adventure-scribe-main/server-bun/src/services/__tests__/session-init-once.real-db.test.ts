@@ -10,8 +10,9 @@
  * completion in sequence and pass against code with no lock at all. It refuses every target
  * except the dedicated local/CI Postgres because it writes fixtures.
  *
- * A mount here is what `use-initial-greeting.ts` does, in its order: save the recap (continuation
- * sessions only), save the greeting, then write the opening memories one request at a time. The
+ * A mount here is what `use-initial-greeting.ts` and `use-opening-save.ts` do: save the recap
+ * (continuation sessions only) and the greeting together, then write the opening memories one
+ * request at a time. The
  * bodies are the shared fixtures the client tests pin to the real producers.
  */
 import { afterAll, beforeAll, expect, test } from 'bun:test';
@@ -114,7 +115,7 @@ describeWithDb('session init is saved once per session (#2386)', () => {
   };
 
   /**
-   * One mount of the game view's init, in `use-initial-greeting.ts` order. Each mount mints its own
+   * One mount of the game view's init. Each mount mints its own
    * message ids, as the client does; `dialogue_history.id` is a primary key across all sessions,
    * so ids reused between sessions would be dropped as id conflicts and prove nothing.
    */
@@ -123,14 +124,11 @@ describeWithDb('session init is saved once per session (#2386)', () => {
     { continuation }: { continuation: boolean },
   ): Promise<{ memoryIds: string[]; recapId?: string }> => {
     const recapId = continuation ? crypto.randomUUID() : undefined;
-    if (recapId) {
-      await SessionMessageService.addMessages(
-        [fromWireBody(sessionId, previouslyOnWireBody(recapId))],
-        userId,
-      );
-    }
     await SessionMessageService.addMessages(
-      [fromWireBody(sessionId, initialGreetingWireBody(crypto.randomUUID()))],
+      [
+        ...(recapId ? [fromWireBody(sessionId, previouslyOnWireBody(recapId))] : []),
+        fromWireBody(sessionId, initialGreetingWireBody(crypto.randomUUID())),
+      ],
       userId,
     );
     const memoryIds: string[] = [];
@@ -215,6 +213,9 @@ describeWithDb('session init is saved once per session (#2386)', () => {
     expect(rows).toHaveLength(2);
     expect(marks(rows, 'previously_on')).toBe(1);
     expect(marks(rows, 'initial_greeting')).toBe(1);
+    // #2320: they are one save, and the recap still stands above the scene.
+    const { messages } = await SessionMessageService.getRecentMessages(sessionId, userId);
+    expect(marks(messages.slice(0, 1), 'previously_on')).toBe(1);
     const stored = await memoriesFor(sessionId);
     expect(stored.map((row) => row.key)).toEqual(OPENING_MEMORY_KEYS);
     // Both mounts are told about the one set that exists, so neither sees an empty save.
@@ -440,19 +441,19 @@ describeWithDb('latestRollOutcome reads the current turn’s roll (#266)', () =>
   });
 
   test('the exchange start reads the DM message’s server created_at, not its client timestamp', async () => {
-    const sessionId = await newSession([
-      rollEntry(new Date(Date.now() - 30 * 1000).toISOString()),
-    ]);
+    const sessionId = await newSession([rollEntry(new Date(Date.now() - 30 * 1000).toISOString())]);
     // Client clock an hour fast: the client-supplied timestamp would exile the
     // fresh roll as a previous turn's; the server created_at places it in this
     // exchange (#266 follow-up; AGENTS.md §4).
-    await db().insert(dialogueHistory).values({
-      sessionId,
-      speakerType: 'dm',
-      message: 'The shadows deepen around you.',
-      timestamp: new Date(Date.now() + 60 * 60 * 1000),
-      createdAt: new Date(Date.now() - 60 * 1000),
-    });
+    await db()
+      .insert(dialogueHistory)
+      .values({
+        sessionId,
+        speakerType: 'dm',
+        message: 'The shadows deepen around you.',
+        timestamp: new Date(Date.now() + 60 * 60 * 1000),
+        createdAt: new Date(Date.now() - 60 * 1000),
+      });
     const outcome = await latestRollOutcome(sessionId);
     expect(outcome?.total).toBe(7);
   });

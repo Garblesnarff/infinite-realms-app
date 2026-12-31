@@ -2,6 +2,245 @@
 
 All notable changes to this project will be documented in this file. See [Conventional Commits](https://www.conventionalcommits.org/) for commit guidelines.
 
+## [0.72.1](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.72.0...v0.72.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **combat:** Brandt is not his Runner, a typed attack walks up, small hero rows ([#2396](https://github.com/Garblesnarff/infinite-realms-app/issues/2396) [#1025](https://github.com/Garblesnarff/infinite-realms-app/issues/1025)) ([b0b0380](https://github.com/Garblesnarff/infinite-realms-app/commit/b0b0380a437090ea316f215e90417a5d609f6851))
+* **combat:** the Divine Smite question shows after a hit from the Attack button ([#2261](https://github.com/Garblesnarff/infinite-realms-app/issues/2261)) ([92b5f0d](https://github.com/Garblesnarff/infinite-realms-app/commit/92b5f0d60107eeed05061ccdf6e1283b3ebb271d))
+* **combat:** typed Rage, Cunning Action, Dash, Reckless Attack and smite do what their buttons do ([#2261](https://github.com/Garblesnarff/infinite-realms-app/issues/2261)) ([0035f9a](https://github.com/Garblesnarff/infinite-realms-app/commit/0035f9a6cd1930f97eaf0046e8c3e0c2d283ec6d))
+* **heroes:** a new caster takes the subclass the game has whole ([#2413](https://github.com/Garblesnarff/infinite-realms-app/issues/2413)) ([5ec2e50](https://github.com/Garblesnarff/infinite-realms-app/commit/5ec2e50174d875d27cdd2ec4e10e9265485d23cd))
+* **legend:** the price page waits for the plan, a low end bar, a new story on Home ([#2393](https://github.com/Garblesnarff/infinite-realms-app/issues/2393)) ([7ec46c4](https://github.com/Garblesnarff/infinite-realms-app/commit/7ec46c493d7d23dcad3128abde50917d9d2484d7))
+* **phone:** Back on the end page, and the right numbers after a payment ([#2402](https://github.com/Garblesnarff/infinite-realms-app/issues/2402)) ([ccc3be2](https://github.com/Garblesnarff/infinite-realms-app/commit/ccc3be263b138e7f86811506b6831c65a15a508e))
+* **sheet:** the server's counts, the features that work, and where a fight has no rule ([#2261](https://github.com/Garblesnarff/infinite-realms-app/issues/2261)) ([922dd85](https://github.com/Garblesnarff/infinite-realms-app/commit/922dd85b321f5786c4f2b9a506fe9b4706084a9a))
+* **story:** the words of a fight offer survive a reload, and three foes show on a phone ([#2402](https://github.com/Garblesnarff/infinite-realms-app/issues/2402)) ([885e4e8](https://github.com/Garblesnarff/infinite-realms-app/commit/885e4e8ef8cb07ae1383a0de82aa274fcde0face))
+* **voice:** one player for every spoken line, and settings that scroll ([#1941](https://github.com/Garblesnarff/infinite-realms-app/issues/1941)) ([8440303](https://github.com/Garblesnarff/infinite-realms-app/commit/8440303e0d03247ef46c899fab58a978e85e5f4f))
+
+
+### Tests
+
+* **combat:** a random hero name with 25 in it does not fail the damage test ([#2383](https://github.com/Garblesnarff/infinite-realms-app/issues/2383)) ([dbe840b](https://github.com/Garblesnarff/infinite-realms-app/commit/dbe840b886272b2748924e1365ed47a952f439a7))
+
+## [0.72.0](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.71.0...v0.72.0) (2026-12-27)
+
+
+### Features
+
+* **chronicle:** a finished story gets its chronicle once ([#2373](https://github.com/Garblesnarff/infinite-realms-app/issues/2373)) ([3e1180b](https://github.com/Garblesnarff/infinite-realms-app/commit/3e1180bf3d35c7f3b3e32dbaa75fca0f59beb629))
+* **combat:** a hero's racial traits work in a fight and in dice rolls ([#2327](https://github.com/Garblesnarff/infinite-realms-app/issues/2327)) ([3cf117f](https://github.com/Garblesnarff/infinite-realms-app/commit/3cf117fd53b05144514d746c273f8ade45a28212))
+* **hero:** what comes with a hero, what a trait does, slots in the Cast menu ([#2373](https://github.com/Garblesnarff/infinite-realms-app/issues/2373)) ([75089f9](https://github.com/Garblesnarff/infinite-realms-app/commit/75089f945da20334b27a476b3b00a0e106f07caf))
+* **legend:** the end of a story and the moment after the payment ([#2393](https://github.com/Garblesnarff/infinite-realms-app/issues/2393)) ([1bcadea](https://github.com/Garblesnarff/infinite-realms-app/commit/1bcadea11d5c561cb28ec88d629648cc7c887dd9))
+* **legend:** true words about Free and Legend ([#2393](https://github.com/Garblesnarff/infinite-realms-app/issues/2393)) ([0047ab3](https://github.com/Garblesnarff/infinite-realms-app/commit/0047ab34f3a9e556d856831dc09414b7b571522e))
+* **spells:** mark the spells that work in a fight ([#2271](https://github.com/Garblesnarff/infinite-realms-app/issues/2271)) ([e0e333d](https://github.com/Garblesnarff/infinite-realms-app/commit/e0e333d33bf70d45503733f9ce18f2d90238faf9))
+
+
+### Bug Fixes
+
+* **auth:** a newer sign-in is never written over by the old session ([#2372](https://github.com/Garblesnarff/infinite-realms-app/issues/2372)) ([3110b15](https://github.com/Garblesnarff/infinite-realms-app/commit/3110b1564d46471fc5e90044ee4f2b26dd7da29b))
+* **character:** a hero keeps his subclass, his body and his account ([#2326](https://github.com/Garblesnarff/infinite-realms-app/issues/2326) [#2327](https://github.com/Garblesnarff/infinite-realms-app/issues/2327) [#2313](https://github.com/Garblesnarff/infinite-realms-app/issues/2313)) ([5341eee](https://github.com/Garblesnarff/infinite-realms-app/commit/5341eee3b999f0c7b7e69d4dc0d79344edaaca7b))
+* **combat:** a hero at 0 hit points is seated as dying, stable, or not at all ([#2359](https://github.com/Garblesnarff/infinite-realms-app/issues/2359)) ([c1f9cd7](https://github.com/Garblesnarff/infinite-realms-app/commit/c1f9cd7306ac79a6d8f7ac0b4786b0fda8feb35e))
+* **combat:** a part of a name goes to the foe of the story, not to a friend ([#2396](https://github.com/Garblesnarff/infinite-realms-app/issues/2396)) ([c118f1a](https://github.com/Garblesnarff/infinite-realms-app/commit/c118f1a85d47d7ab30fd974fdd4a14af434479fa))
+* **combat:** a typed attack takes the creature that the player named ([#2383](https://github.com/Garblesnarff/infinite-realms-app/issues/2383)) ([26dc1d7](https://github.com/Garblesnarff/infinite-realms-app/commit/26dc1d79c479590d49196c6247cbf2a65399be1b))
+* **combat:** another creature of a dead one's kind can fight ([#2373](https://github.com/Garblesnarff/infinite-realms-app/issues/2373)) ([5c4ece0](https://github.com/Garblesnarff/infinite-realms-app/commit/5c4ece0badfb38bf8dcc19e45d81b2c1d4fa64f7))
+* **combat:** in a fight a hero casts only what is prepared ([#2327](https://github.com/Garblesnarff/infinite-realms-app/issues/2327)) ([7e0f11a](https://github.com/Garblesnarff/infinite-realms-app/commit/7e0f11a1e2b60e8e615c019cb6a954e0b397d2b7))
+* **combat:** no press in a fight ends in silence ([#2396](https://github.com/Garblesnarff/infinite-realms-app/issues/2396)) ([27d9b5c](https://github.com/Garblesnarff/infinite-realms-app/commit/27d9b5c39dbaaaf45480baa06d15d22a89a665b4))
+* **combat:** the first Attack of a fight has a clear line and the hero's better weapon ([#2396](https://github.com/Garblesnarff/infinite-realms-app/issues/2396)) ([f69f49a](https://github.com/Garblesnarff/infinite-realms-app/commit/f69f49a498d088f7f4c29720a759ed56b686b5e5))
+* **dice:** a player's own roll says its number ([#2383](https://github.com/Garblesnarff/infinite-realms-app/issues/2383)) ([aa43bda](https://github.com/Garblesnarff/infinite-realms-app/commit/aa43bdabf1689d0737a02f4fa9ca3010fbc15ed1))
+* **images:** a picture that did not come is never counted ([#2373](https://github.com/Garblesnarff/infinite-realms-app/issues/2373)) ([b235ebd](https://github.com/Garblesnarff/infinite-realms-app/commit/b235ebd9aaaf4e53ea76750f93a4ff0b8c7e619e))
+* **journal:** a title alone is the one person who holds it ([#2079](https://github.com/Garblesnarff/infinite-realms-app/issues/2079)) ([bb31768](https://github.com/Garblesnarff/infinite-realms-app/commit/bb317688894f2c8c694ec78ee74220e8a5991cf4))
+* **limits:** count an IPv6 home as one caller ([34aa054](https://github.com/Garblesnarff/infinite-realms-app/commit/34aa054e68a03f508b451072edd53685aac396eb))
+* **own-hero:** the hero that a player already plays is one of his heroes ([#2393](https://github.com/Garblesnarff/infinite-realms-app/issues/2393)) ([ed8dde4](https://github.com/Garblesnarff/infinite-realms-app/commit/ed8dde4d304804260783aae877c59807c7e000da))
+* **phone:** Continue stays in view, and six screens fit a phone ([#2337](https://github.com/Garblesnarff/infinite-realms-app/issues/2337)) ([f02b81f](https://github.com/Garblesnarff/infinite-realms-app/commit/f02b81f55abbc2816ef9b3ff6fa72c3fb4c246b2))
+* **phone:** death saves in view, Back closes a panel, six small rows ([#2402](https://github.com/Garblesnarff/infinite-realms-app/issues/2402)) ([253cc6d](https://github.com/Garblesnarff/infinite-realms-app/commit/253cc6d2e2fcdb915e00abca21815d491414f125))
+* **phone:** the story fills the first screen, and the way back to it ([#2402](https://github.com/Garblesnarff/infinite-realms-app/issues/2402)) ([ce6c8c1](https://github.com/Garblesnarff/infinite-realms-app/commit/ce6c8c16865b0eb010c40c8fa91e7a0d88e6e4d5))
+* **play:** a refused attack says why, and a report names its game ([#2354](https://github.com/Garblesnarff/infinite-realms-app/issues/2354)) ([e1368f0](https://github.com/Garblesnarff/infinite-realms-app/commit/e1368f02b1dbf5a6c3bb2f50e7864d9888b4280b))
+* **play:** a story that was ended by hand comes back ([#2383](https://github.com/Garblesnarff/infinite-realms-app/issues/2383)) ([6407fd2](https://github.com/Garblesnarff/infinite-realms-app/commit/6407fd2d3eb71360945a380797c76c89a30b743e))
+* **play:** Retry saves the player's words once, and four faults after payment ([#2344](https://github.com/Garblesnarff/infinite-realms-app/issues/2344)) ([3fc8887](https://github.com/Garblesnarff/infinite-realms-app/commit/3fc8887f4acaf137971df68682313cd95a97ed04))
+* **play:** true words after a death, on a d100 roll and for a refused fight ([#2354](https://github.com/Garblesnarff/infinite-realms-app/issues/2354) [#2107](https://github.com/Garblesnarff/infinite-realms-app/issues/2107)) ([3b212c7](https://github.com/Garblesnarff/infinite-realms-app/commit/3b212c7d79998532c8e3e2779adb8b8f9d1b3a1c))
+* **premades:** a ready-made hero starts with the spells of a good player ([#1025](https://github.com/Garblesnarff/infinite-realms-app/issues/1025)) ([3b8e9da](https://github.com/Garblesnarff/infinite-realms-app/commit/3b8e9dac8ccc55d47dfe4f99dd7896146e650aae))
+* **server:** a slow turn is not cut after 30 seconds ([#2354](https://github.com/Garblesnarff/infinite-realms-app/issues/2354)) ([9a57c85](https://github.com/Garblesnarff/infinite-realms-app/commit/9a57c85244c6cda7cd020e273efecc84c4628715))
+* **session:** a later session that cannot start says why, and Try again starts it ([#2320](https://github.com/Garblesnarff/infinite-realms-app/issues/2320)) ([c8110dc](https://github.com/Garblesnarff/infinite-realms-app/commit/c8110dc6abf42138f41c0cf023802e70e03e9651))
+* **spells:** the game's sheet shows every spell that the hero learned ([#2373](https://github.com/Garblesnarff/infinite-realms-app/issues/2373)) ([5db2037](https://github.com/Garblesnarff/infinite-realms-app/commit/5db2037c8a36296e239c12719dda7b10ba6aebc8))
+* **story:** the story column stands at the words that matter now ([#2402](https://github.com/Garblesnarff/infinite-realms-app/issues/2402)) ([b13e28e](https://github.com/Garblesnarff/infinite-realms-app/commit/b13e28ee6bee4f94279056581c30d579619d907c))
+* **ui:** Level Up on the hero card, a true end screen, honest wizard texts ([#2373](https://github.com/Garblesnarff/infinite-realms-app/issues/2373)) ([e537a46](https://github.com/Garblesnarff/infinite-realms-app/commit/e537a4655bed5f517b4df2be50cc17124833d00e))
+* **ui:** small rows of the second rehearsal: usable weapon first, true numbers and words ([#2383](https://github.com/Garblesnarff/infinite-realms-app/issues/2383)) ([c5eb36d](https://github.com/Garblesnarff/infinite-realms-app/commit/c5eb36dd77ad46e298e839cd7d0268e202235999))
+* **ui:** small true words: summary, story, rituals, race, spell names ([#2344](https://github.com/Garblesnarff/infinite-realms-app/issues/2344) [#2373](https://github.com/Garblesnarff/infinite-realms-app/issues/2373)) ([b1505c1](https://github.com/Garblesnarff/infinite-realms-app/commit/b1505c15fabab2a6c5b48259d641e3d55f9baf28))
+* **voice:** a Listen always gives sound or a sentence, also the second time ([#1941](https://github.com/Garblesnarff/infinite-realms-app/issues/1941)) ([04079d8](https://github.com/Garblesnarff/infinite-realms-app/commit/04079d859801a536b56fb72464d6b50b6f772a64))
+* **voice:** a premium clip that never finishes costs nothing ([#1941](https://github.com/Garblesnarff/infinite-realms-app/issues/1941)) ([99e8166](https://github.com/Garblesnarff/infinite-realms-app/commit/99e81668eadbf7709125741cd01ef164fb1a1d46))
+* **wizard:** resumed spells stay, gaps shown at the choice, SRD starting gear ([#2373](https://github.com/Garblesnarff/infinite-realms-app/issues/2373)) ([9c17685](https://github.com/Garblesnarff/infinite-realms-app/commit/9c1768594bd813b2c63e1c518eec32104253e5f7))
+
+
+### Performance
+
+* **images:** small places load small pictures ([#2357](https://github.com/Garblesnarff/infinite-realms-app/issues/2357)) ([ae494d1](https://github.com/Garblesnarff/infinite-realms-app/commit/ae494d1279f3fe785824c79895e8331f492147ba))
+* **play:** game code comes while the adventure page is read, 3D dice with the first roll ([#2357](https://github.com/Garblesnarff/infinite-realms-app/issues/2357)) ([931d29e](https://github.com/Garblesnarff/infinite-realms-app/commit/931d29e7528c883f17e0a865f86e3748dba47b0c))
+
+## [0.71.0](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.70.0...v0.71.0) (2026-12-26)
+
+
+### Features
+
+* **game:** the player reads how many story turns are left today ([#2321](https://github.com/Garblesnarff/infinite-realms-app/issues/2321)) ([b0dc4e9](https://github.com/Garblesnarff/infinite-realms-app/commit/b0dc4e91e569f755a9c3feb9884daa33620a2007))
+* **play:** play a shipped adventure with your own hero ([#2326](https://github.com/Garblesnarff/infinite-realms-app/issues/2326)) ([a2acc68](https://github.com/Garblesnarff/infinite-realms-app/commit/a2acc686d6ef3ca6f27dfcc404b4d56f7c3960f9))
+* **play:** the last story comes first, and a recap reads its end ([#2336](https://github.com/Garblesnarff/infinite-realms-app/issues/2336)) ([9926952](https://github.com/Garblesnarff/infinite-realms-app/commit/9926952efa9479944b9eca73c4d063f25971008c))
+* **safety:** real help for a player who writes about hurting himself ([#66](https://github.com/Garblesnarff/infinite-realms-app/issues/66)) ([93c52c1](https://github.com/Garblesnarff/infinite-realms-app/commit/93c52c156ea7dbea334553e5491f4834bfe15683))
+
+
+### Bug Fixes
+
+* **api:** paid calls are counted before they start ([c76c81f](https://github.com/Garblesnarff/infinite-realms-app/commit/c76c81f67d836747b44d1930bcba9b0ab3b7cc4d))
+* **api:** the DM route and the memory routes check the owner of the session ([e26d537](https://github.com/Garblesnarff/infinite-realms-app/commit/e26d537223ee4e0ec8730a8d30aa31e612ee6e8a))
+* **auth:** load an open tab again for another person, and keep the message box in place ([#2313](https://github.com/Garblesnarff/infinite-realms-app/issues/2313)) ([cf1a3d6](https://github.com/Garblesnarff/infinite-realms-app/commit/cf1a3d6c30d514a9a69e5f1a2b9e133c424800cf))
+* **billing:** one payable Checkout page, extra refunds, dispute races ([#2312](https://github.com/Garblesnarff/infinite-realms-app/issues/2312)) ([6759879](https://github.com/Garblesnarff/infinite-realms-app/commit/6759879229e794f53d991fcfff7d479ef6f16640))
+* **combat:** one hit point poll, only in a fight, and the true hit points after it ([#2344](https://github.com/Garblesnarff/infinite-realms-app/issues/2344)) ([c208beb](https://github.com/Garblesnarff/infinite-realms-app/commit/c208beb52dd8832cdf0b1f2aa433e87bd3474ceb))
+* **dm:** save the last page when the engine applied the ending ([#2320](https://github.com/Garblesnarff/infinite-realms-app/issues/2320)) ([6b14f0e](https://github.com/Garblesnarff/infinite-realms-app/commit/6b14f0e1e08489331b84a6e52503eac3c21b1491))
+* **dm:** the roll result stays in the log, so a wrong verdict is caught ([#2356](https://github.com/Garblesnarff/infinite-realms-app/issues/2356)) ([b7ccefd](https://github.com/Garblesnarff/infinite-realms-app/commit/b7ccefdb75c039b05ee740fcefdbbeb7b69ac248))
+* **pages:** the way on after payment, and the running stories behind Play ([#2344](https://github.com/Garblesnarff/infinite-realms-app/issues/2344)) ([c79327f](https://github.com/Garblesnarff/infinite-realms-app/commit/c79327f28608c0feb41a6e79ac036459ee590f23))
+* **phone:** Continue is whole in the hero wizard, the AI-voice note waits for a quiet moment ([#2337](https://github.com/Garblesnarff/infinite-realms-app/issues/2337)) ([ccc4272](https://github.com/Garblesnarff/infinite-realms-app/commit/ccc42728070b4ed59ae00d471c076bb6b8ed1e0d))
+* **phone:** long fight menus scroll, Send stays above the keyboard ([#2337](https://github.com/Garblesnarff/infinite-realms-app/issues/2337)) ([cea3fc1](https://github.com/Garblesnarff/infinite-realms-app/commit/cea3fc120f47dd4c301a43b55590829fab5f4666))
+* **plan:** a premade stays in his adventure and stays who he is on Free ([#2314](https://github.com/Garblesnarff/infinite-realms-app/issues/2314)) ([2b19fd0](https://github.com/Garblesnarff/infinite-realms-app/commit/2b19fd08277290d77d5574c38b17ef1f8e16cf82))
+* **play:** a rested hero shows his rested hit points at once ([#2344](https://github.com/Garblesnarff/infinite-realms-app/issues/2344)) ([0ac6a0c](https://github.com/Garblesnarff/infinite-realms-app/commit/0ac6a0cee6a9f01111b6092db5d67d2a50383143))
+* **play:** the hero chosen before sign-in is still chosen after it ([#2344](https://github.com/Garblesnarff/infinite-realms-app/issues/2344)) ([6c85a12](https://github.com/Garblesnarff/infinite-realms-app/commit/6c85a12b51f3ffd79fe308c8e8779cc2c2d442d2))
+* **rest:** a rest says what happened ([#2336](https://github.com/Garblesnarff/infinite-realms-app/issues/2336)) ([dcfbeb9](https://github.com/Garblesnarff/infinite-realms-app/commit/dcfbeb938853067fc39cff126b047ffd7ddc304f))
+* **session:** a failed read or a failed opening never costs the story ([#2320](https://github.com/Garblesnarff/infinite-realms-app/issues/2320)) ([b3aece7](https://github.com/Garblesnarff/infinite-realms-app/commit/b3aece7520329f2e2c8008eeffdc42ff72b40068))
+* **session:** a running story opens, and the server knows its adventure ([#2326](https://github.com/Garblesnarff/infinite-realms-app/issues/2326)) ([210feb8](https://github.com/Garblesnarff/infinite-realms-app/commit/210feb8227c3f109e7973502f709d1b84c2f47d1))
+* **session:** a save of the page is not lost when two come together ([#2344](https://github.com/Garblesnarff/infinite-realms-app/issues/2344)) ([c2d1324](https://github.com/Garblesnarff/infinite-realms-app/commit/c2d13243eba0f9c5a273b43ca682918be7c0cc83))
+* **session:** a won fight stays won, a finished story stays finished ([#2344](https://github.com/Garblesnarff/infinite-realms-app/issues/2344)) ([a2ce069](https://github.com/Garblesnarff/infinite-realms-app/commit/a2ce069b493cc3ecc0f80366d88d53b17b5eeb81))
+* **spells:** a caster has his spells, on the sheet and from the wizard ([#2327](https://github.com/Garblesnarff/infinite-realms-app/issues/2327)) ([0d0b7b1](https://github.com/Garblesnarff/infinite-realms-app/commit/0d0b7b184b21829c17054fa4c083ff1114fdddec))
+* **story:** a hero at 0 hit points outside a fight is dying, and the page knows it ([#1811](https://github.com/Garblesnarff/infinite-realms-app/issues/1811)) ([dcb1b87](https://github.com/Garblesnarff/infinite-realms-app/commit/dcb1b87e47a766d2b2ea7da5736077f6a4cdbf98))
+* **story:** what the player reads stays on the screen ([#2320](https://github.com/Garblesnarff/infinite-realms-app/issues/2320)) ([1cdae35](https://github.com/Garblesnarff/infinite-realms-app/commit/1cdae35346c47aefc56ed91feb68e7f3335a0ec6))
+* **wizard:** the hero wizard keeps one truth ([#2327](https://github.com/Garblesnarff/infinite-realms-app/issues/2327)) ([08e036f](https://github.com/Garblesnarff/infinite-realms-app/commit/08e036f839aa221663e74c9bc2e49923ad42e774))
+
+
+### Tests
+
+* two tests no longer fail by chance on a busy machine ([#2271](https://github.com/Garblesnarff/infinite-realms-app/issues/2271), [#2135](https://github.com/Garblesnarff/infinite-realms-app/issues/2135)) ([b9f647a](https://github.com/Garblesnarff/infinite-realms-app/commit/b9f647ab842ccfd1c2cf2214611092704553b810))
+* **wizard:** the High Elf of the reload test has his cantrip ([#2327](https://github.com/Garblesnarff/infinite-realms-app/issues/2327)) ([d698bd3](https://github.com/Garblesnarff/infinite-realms-app/commit/d698bd30b61c93a51c041fd14164ce086748f73a))
+
+## [0.70.0](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.69.0...v0.70.0) (2026-12-25)
+
+
+### Features
+
+* **character:** ask for the feature picks at level-up; Colossus Slayer and Agonizing Blast work ([#2261](https://github.com/Garblesnarff/infinite-realms-app/issues/2261)) ([38d7fa1](https://github.com/Garblesnarff/infinite-realms-app/commit/38d7fa11bc6abddac9891499666ef06b07ba00bf))
+* **combat:** beams, darts, one damage roll and half damage on a miss ([#2271](https://github.com/Garblesnarff/infinite-realms-app/issues/2271)) ([83b9fe3](https://github.com/Garblesnarff/infinite-realms-app/commit/83b9fe39dac854c539f931c92b04e21b6c2159c0))
+* **combat:** cast healing spells in a fight ([#2271](https://github.com/Garblesnarff/infinite-realms-app/issues/2271)) ([f4d25b7](https://github.com/Garblesnarff/infinite-realms-app/commit/f4d25b77321a51d3675e7dcbc5a1fcc6152c9159))
+* **combat:** cast nine more attack and save spells, and Blur works ([#2271](https://github.com/Garblesnarff/infinite-realms-app/issues/2271)) ([1447157](https://github.com/Garblesnarff/infinite-realms-app/commit/1447157d50919845d595c8b72bd3cc3d72bf6833))
+* **combat:** Fireball, Lightning Bolt, Thunderwave, Shatter and Cone of Cold on the board ([#2271](https://github.com/Garblesnarff/infinite-realms-app/issues/2271)) ([5d59340](https://github.com/Garblesnarff/infinite-realms-app/commit/5d593402a8fa28c6ce42ff8a78c39893a06f3cd8))
+* **combat:** Life cleric healing features count in a fight ([#2261](https://github.com/Garblesnarff/infinite-realms-app/issues/2261)) ([fd1a2b9](https://github.com/Garblesnarff/infinite-realms-app/commit/fd1a2b94c87260cbfb325034b63286ff349b7d9c))
+* **combat:** self spells work from the action bar, and none takes a slot for nothing ([#2271](https://github.com/Garblesnarff/infinite-realms-app/issues/2271)) ([5651e94](https://github.com/Garblesnarff/infinite-realms-app/commit/5651e9415ce38ae610065a47424063b2a38f5865))
+* **combat:** the fight card also rolls initiative ([#160](https://github.com/Garblesnarff/infinite-realms-app/issues/160)) ([43297fe](https://github.com/Garblesnarff/infinite-realms-app/commit/43297fe343cb7da2bb665ed6e16c997d54f7c576))
+* **gold:** tell the DM how much gold the hero has ([#2136](https://github.com/Garblesnarff/infinite-realms-app/issues/2136)) ([03751d4](https://github.com/Garblesnarff/infinite-realms-app/commit/03751d4f0806bac5a07079da7defa6378a221d4e))
+* **premades:** premade heroes start with their background gold ([#2136](https://github.com/Garblesnarff/infinite-realms-app/issues/2136)) ([6ca5966](https://github.com/Garblesnarff/infinite-realms-app/commit/6ca596600157dbafd4acef5408a22ce8fd304cb1))
+* **progression:** one owner for what a level gives, and milestone mode on the server ([#2232](https://github.com/Garblesnarff/infinite-realms-app/issues/2232)) ([93e4626](https://github.com/Garblesnarff/infinite-realms-app/commit/93e4626851366e7b8a50670839d37a503a33ed1b))
+* **progression:** take the subclass a level gives ([#2232](https://github.com/Garblesnarff/infinite-realms-app/issues/2232)) ([97ce193](https://github.com/Garblesnarff/infinite-realms-app/commit/97ce193befb73f16d04bced17734b6839224a358))
+* **progression:** the choices a level gives, on the server ([#2232](https://github.com/Garblesnarff/infinite-realms-app/issues/2232)) ([ada3e36](https://github.com/Garblesnarff/infinite-realms-app/commit/ada3e36cf5d244fdf2a3a3b5ad1d4f7ad6c8b044))
+* **story-map:** count narrations that name an unlisted place ([#2100](https://github.com/Garblesnarff/infinite-realms-app/issues/2100)) ([122a33d](https://github.com/Garblesnarff/infinite-realms-app/commit/122a33d8e0be7d6bb12a32356c8f607c4ca89043))
+* **story-map:** let the hero reach a place two steps away ([#2100](https://github.com/Garblesnarff/infinite-realms-app/issues/2100)) ([de6e1fa](https://github.com/Garblesnarff/infinite-realms-app/commit/de6e1fa055a0663ba2bdb66054b884a23e1f04ed))
+* **story-map:** start a new game at the opening node's place ([#2100](https://github.com/Garblesnarff/infinite-realms-app/issues/2100)) ([2134ef0](https://github.com/Garblesnarff/infinite-realms-app/commit/2134ef0699ce481b5278b6f1de1e62ebfe565ac2))
+
+
+### Bug Fixes
+
+* **auth:** a failed refresh tells the player and keeps the text ([#1113](https://github.com/Garblesnarff/infinite-realms-app/issues/1113)) ([c378f2e](https://github.com/Garblesnarff/infinite-realms-app/commit/c378f2e16b293b2ccc4440e7a6c34c5817c18b20))
+* **auth:** a failed sign-in ends on our page, and a WorkOS fault signs nobody out ([#2313](https://github.com/Garblesnarff/infinite-realms-app/issues/2313)) ([cb3e88a](https://github.com/Garblesnarff/infinite-realms-app/commit/cb3e88a423669e35818d2dd20c25b3dcd3b44630))
+* **auth:** auth work in flight does not undo a sign-out in another tab ([#1113](https://github.com/Garblesnarff/infinite-realms-app/issues/1113)) ([6da107b](https://github.com/Garblesnarff/infinite-realms-app/commit/6da107b5220878430f1b70ddf700ce3b89b330a8))
+* **auth:** readable sign-in line on a phone ([#2137](https://github.com/Garblesnarff/infinite-realms-app/issues/2137)) ([bca5378](https://github.com/Garblesnarff/infinite-realms-app/commit/bca53788cc85c2343c4996abf388d1315d1d7987))
+* **billing:** safe first payment, failed card, late and repeated webhooks ([#2312](https://github.com/Garblesnarff/infinite-realms-app/issues/2312)) ([ab94c74](https://github.com/Garblesnarff/infinite-realms-app/commit/ab94c74c1efa399b14127af71f77851cd196408e))
+* **campaign:** genre cards drop the picture that says it is loading ([#2137](https://github.com/Garblesnarff/infinite-realms-app/issues/2137)) ([abe13a8](https://github.com/Garblesnarff/infinite-realms-app/commit/abe13a8542f40a6d0ac7b317b5341b4eab2ba9e0))
+* **campaign:** one story on the campaign pages, and phone tabs that do not overlap ([#2083](https://github.com/Garblesnarff/infinite-realms-app/issues/2083)) ([48cb37b](https://github.com/Garblesnarff/infinite-realms-app/commit/48cb37bc0f8e1e495086e54c5b990b737bb20b74))
+* **campaign:** readable text on the campaign page on a phone ([#2137](https://github.com/Garblesnarff/infinite-realms-app/issues/2137)) ([a0e8ea1](https://github.com/Garblesnarff/infinite-realms-app/commit/a0e8ea1af524e21c331f93be86bee8f051b8b42a))
+* **campaign:** saved-game dialogs cover the start screen, long hero names stay readable ([#2136](https://github.com/Garblesnarff/infinite-realms-app/issues/2136)) ([d2e07d3](https://github.com/Garblesnarff/infinite-realms-app/commit/d2e07d352acb68536f040d286c50f5764dd6db8c))
+* **chat:** a refused payment shows above the DM's prose, marked as no sale ([#2136](https://github.com/Garblesnarff/infinite-realms-app/issues/2136)) ([f408c94](https://github.com/Garblesnarff/infinite-realms-app/commit/f408c94e272aa32fb5bfdc92e5674aac5105a2e2))
+* **chat:** a reload offers Retry when a server line stands behind the message ([#2236](https://github.com/Garblesnarff/infinite-realms-app/issues/2236)) ([d9f2336](https://github.com/Garblesnarff/infinite-realms-app/commit/d9f2336a0babb634ab846ddf3cca39bac028eba1))
+* **chat:** a storyteller failure is a failed turn, not story text ([#46](https://github.com/Garblesnarff/infinite-realms-app/issues/46)) ([8e24915](https://github.com/Garblesnarff/infinite-realms-app/commit/8e24915c21fe546555ad86db83a3521fcb085dcc))
+* **chat:** Retry works when a server line stands behind the message ([#2236](https://github.com/Garblesnarff/infinite-realms-app/issues/2236)) ([40e2a7e](https://github.com/Garblesnarff/infinite-realms-app/commit/40e2a7e4e4214a03bef23df1b5189511051cf663))
+* **combat:** a blank DM reply shows one line with a Retry, and the dice button repeats the last roll ([#2134](https://github.com/Garblesnarff/infinite-realms-app/issues/2134)) ([866e8f1](https://github.com/Garblesnarff/infinite-realms-app/commit/866e8f1af47034c3d6b98493f7a078e5f0ebe9a8))
+* **combat:** a Champion's weapon is critical on a 19 ([#2261](https://github.com/Garblesnarff/infinite-realms-app/issues/2261)) ([c29e7d0](https://github.com/Garblesnarff/infinite-realms-app/commit/c29e7d0e7b0ca07fd5d820036dfa4d844dfeca71))
+* **combat:** a cone spell reaches only its length ([#2262](https://github.com/Garblesnarff/infinite-realms-app/issues/2262)) ([ccbed6f](https://github.com/Garblesnarff/infinite-realms-app/commit/ccbed6f6edaf176c16ea241da0883affe94ed915))
+* **combat:** a dirty look does not start a fight ([#39](https://github.com/Garblesnarff/infinite-realms-app/issues/39)) ([824b7ba](https://github.com/Garblesnarff/infinite-realms-app/commit/824b7ba4cd4ef0cdc46cafb657c69f4131f0cb17))
+* **combat:** a dying hero rolls the death save at once ([#2178](https://github.com/Garblesnarff/infinite-realms-app/issues/2178)) ([ebd6629](https://github.com/Garblesnarff/infinite-realms-app/commit/ebd6629b5d79b34ef639a7f798607bf540b5641a))
+* **combat:** a failed DM telling keeps the result, and Retry asks for the telling only ([#2160](https://github.com/Garblesnarff/infinite-realms-app/issues/2160)) ([d0ab108](https://github.com/Garblesnarff/infinite-realms-app/commit/d0ab108b246ecb4a779869e3c48afe0aa62c489f))
+* **combat:** a hero saves and defends with his whole bonus ([#2281](https://github.com/Garblesnarff/infinite-realms-app/issues/2281)) ([72ca0bb](https://github.com/Garblesnarff/infinite-realms-app/commit/72ca0bb43936582910b2c7a4de9bead55ab2af50))
+* **combat:** a late story stands with its own turn ([#2234](https://github.com/Garblesnarff/infinite-realms-app/issues/2234)) ([619e634](https://github.com/Garblesnarff/infinite-realms-app/commit/619e634423359c84964f679411a676c2675f0563))
+* **combat:** a solo hero on easy or medium fights one of each creature ([#2083](https://github.com/Garblesnarff/infinite-realms-app/issues/2083)) ([2486975](https://github.com/Garblesnarff/infinite-realms-app/commit/24869759b23439a3b21d833d9a64950a3d8cca6e))
+* **combat:** a typed "shove it back" pushes the creature ([#2236](https://github.com/Garblesnarff/infinite-realms-app/issues/2236)) ([cf7522a](https://github.com/Garblesnarff/infinite-realms-app/commit/cf7522a788056a6c8d82462a710ae03b23f9dac9))
+* **combat:** a typed weapon is the weapon the engine uses ([#2236](https://github.com/Garblesnarff/infinite-realms-app/issues/2236)) ([b80a00c](https://github.com/Garblesnarff/infinite-realms-app/commit/b80a00c5f7ec4a980588bf069cb245a279594deb))
+* **combat:** a wall protects one creature from a cone, not all ([#2262](https://github.com/Garblesnarff/infinite-realms-app/issues/2262)) ([2e5f806](https://github.com/Garblesnarff/infinite-realms-app/commit/2e5f80678c09584fe90ef29669469a81a61582d9))
+* **combat:** Boss Moves break concentration, Bless helps those saves ([#2261](https://github.com/Garblesnarff/infinite-realms-app/issues/2261)) ([57c6baf](https://github.com/Garblesnarff/infinite-realms-app/commit/57c6baf0d49cdd48631717599f0d7f251b65ba4f))
+* **combat:** count the fight replies that the board denies ([#2236](https://github.com/Garblesnarff/infinite-realms-app/issues/2236)) ([3a2aff0](https://github.com/Garblesnarff/infinite-realms-app/commit/3a2aff0cef4f31277b6545fb6153f72784ce1e2d))
+* **combat:** Danger Sense, Aura of Protection, Jack of All Trades and Expertise count ([#2261](https://github.com/Garblesnarff/infinite-realms-app/issues/2261)) ([5b18d91](https://github.com/Garblesnarff/infinite-realms-app/commit/5b18d91f623eba1a8a1a5f2627014dec42f9493f))
+* **combat:** Dark One's Blessing and Potent Cantrip work ([#2261](https://github.com/Garblesnarff/infinite-realms-app/issues/2261)) ([7e0ef8e](https://github.com/Garblesnarff/infinite-realms-app/commit/7e0ef8e72be395f270c4c3ecc27306130d7387ce))
+* **combat:** follow-ups of the fight checks ([#2236](https://github.com/Garblesnarff/infinite-realms-app/issues/2236)) ([bb59b9f](https://github.com/Garblesnarff/infinite-realms-app/commit/bb59b9f24d22f338ea2dd43d647b879eae325369))
+* **combat:** Metamagic takes points only for what it does ([#2261](https://github.com/Garblesnarff/infinite-realms-app/issues/2261)) ([15cd34c](https://github.com/Garblesnarff/infinite-realms-app/commit/15cd34c0a477f650d11f8b84a382987321f360ab))
+* **combat:** one declined line for one 'no', and no article before a person ([#2179](https://github.com/Garblesnarff/infinite-realms-app/issues/2179)) ([54301c5](https://github.com/Garblesnarff/infinite-realms-app/commit/54301c5ec66a1b5ee8213b486291e3feff473e4f))
+* **combat:** one typed attack is one attack ([#2236](https://github.com/Garblesnarff/infinite-realms-app/issues/2236)) ([b9826ee](https://github.com/Garblesnarff/infinite-realms-app/commit/b9826eeb966f76e3674ac66d9348229384bff620))
+* **combat:** only a turn's own lines replace the engine lines on screen ([#144](https://github.com/Garblesnarff/infinite-realms-app/issues/144)) ([d528395](https://github.com/Garblesnarff/infinite-realms-app/commit/d52839547169f72700826e9e134a742f3e524a05))
+* **combat:** save the line of a typed attack or spell with its result ([#2160](https://github.com/Garblesnarff/infinite-realms-app/issues/2160)) ([147609a](https://github.com/Garblesnarff/infinite-realms-app/commit/147609a15b36660732b675ce187ca3ebe6d1cce6))
+* **combat:** show each damage die and the modifier ([#2134](https://github.com/Garblesnarff/infinite-realms-app/issues/2134)) ([ef595b9](https://github.com/Garblesnarff/infinite-realms-app/commit/ef595b9eb98e12bf0b089d3c3d3ffb2b2c86a2e4))
+* **combat:** swap an unbuilt Metamagic option, and read a typed one ([#2261](https://github.com/Garblesnarff/infinite-realms-app/issues/2261)) ([b153778](https://github.com/Garblesnarff/infinite-realms-app/commit/b153778473cff2d35b78e09b0e9397306281259b))
+* **combat:** tell the end of a fight that a typed End turn ends ([#2178](https://github.com/Garblesnarff/infinite-realms-app/issues/2178)) ([fea562d](https://github.com/Garblesnarff/infinite-realms-app/commit/fea562d1c94deb4fec1eadd4e593c20252886828))
+* **combat:** the bar follows the engine, not the prose ([#2178](https://github.com/Garblesnarff/infinite-realms-app/issues/2178)) ([f8be850](https://github.com/Garblesnarff/infinite-realms-app/commit/f8be85091efbadf34e91fc926931fef0c5a862f7))
+* **combat:** the kill check reads the numbered name, a denial and "finished" ([#2236](https://github.com/Garblesnarff/infinite-realms-app/issues/2236)) ([5592268](https://github.com/Garblesnarff/infinite-realms-app/commit/55922687f14f0594e94b1ff12851b7a13af700df))
+* **combat:** the one declined line posts at the "no" ([#2179](https://github.com/Garblesnarff/infinite-realms-app/issues/2179)) ([a60a57d](https://github.com/Garblesnarff/infinite-realms-app/commit/a60a57dcdd4f5fe38e14cb4ace51369fe7307642))
+* **combat:** the rules engine goes out of the story ([#2236](https://github.com/Garblesnarff/infinite-realms-app/issues/2236)) ([ae7a939](https://github.com/Garblesnarff/infinite-realms-app/commit/ae7a939d90221ba84f6172f5876c7990b906e65e))
+* **combat:** the telling of a turn reads the board after the turn ([#2236](https://github.com/Garblesnarff/infinite-realms-app/issues/2236)) ([e6e4e07](https://github.com/Garblesnarff/infinite-realms-app/commit/e6e4e07aad99400b7670e43f81cf8263cff69875))
+* **combat:** the tracker log shows this fight only ([#143](https://github.com/Garblesnarff/infinite-realms-app/issues/143)) ([0902feb](https://github.com/Garblesnarff/infinite-realms-app/commit/0902feb5b287fa1ad9f39dfb7d8e2a54cbd6b515))
+* **dice:** Escape cancels a waiting roll ([#84](https://github.com/Garblesnarff/infinite-realms-app/issues/84)) ([5e36133](https://github.com/Garblesnarff/infinite-realms-app/commit/5e3613323db3148b1013ea712d74df4c386d96ce))
+* **dm:** tell the DM when a story clock stands still ([#2179](https://github.com/Garblesnarff/infinite-realms-app/issues/2179)) ([651ba67](https://github.com/Garblesnarff/infinite-realms-app/commit/651ba677f53aa1a45a33938d9b910b38a03c450f))
+* **explore:** long genre names are whole on wide screens ([#2137](https://github.com/Garblesnarff/infinite-realms-app/issues/2137)) ([28ab4a3](https://github.com/Garblesnarff/infinite-realms-app/commit/28ab4a37fb775638db0c5794f433fd7639fae6d0))
+* **explore:** readable chips on a phone ([#2137](https://github.com/Garblesnarff/infinite-realms-app/issues/2137)) ([96cd4c8](https://github.com/Garblesnarff/infinite-realms-app/commit/96cd4c8ee68d312a36c59ae18d41730e5481a898))
+* **gold:** a deal the hero cannot pay for moves no item ([#2136](https://github.com/Garblesnarff/infinite-realms-app/issues/2136)) ([43aab5d](https://github.com/Garblesnarff/infinite-realms-app/commit/43aab5d917095b7f572ff496a4f0cc02f543aee7))
+* **home:** a campaign with no art no longer says it is loading ([#2137](https://github.com/Garblesnarff/infinite-realms-app/issues/2137)) ([3afc92e](https://github.com/Garblesnarff/infinite-realms-app/commit/3afc92e28fb052f904b10d536f278a6ad7f963cf))
+* **home:** the intro no longer lies on the header art on a phone ([#2137](https://github.com/Garblesnarff/infinite-realms-app/issues/2137)) ([3847a8d](https://github.com/Garblesnarff/infinite-realms-app/commit/3847a8d51abdc5b21f8caa5d1e361e9b6e81453d))
+* **journal:** file a row under the name it leads with, and name faster ([#2079](https://github.com/Garblesnarff/infinite-realms-app/issues/2079)) ([0a85adc](https://github.com/Garblesnarff/infinite-realms-app/commit/0a85adc157c8c33835a3f7edce778b1afeee161b))
+* **journal:** one name for each person and place ([#2079](https://github.com/Garblesnarff/infinite-realms-app/issues/2079)) ([9a63a89](https://github.com/Garblesnarff/infinite-realms-app/commit/9a63a89ff8be899165b35dca6c0f2443c1f5b00c))
+* **llm:** keep a DM reply with a "null" text or an unknown display value ([#782](https://github.com/Garblesnarff/infinite-realms-app/issues/782)) ([93b5cc9](https://github.com/Garblesnarff/infinite-realms-app/commit/93b5cc90e373d9cacd4a8f7014de797b4ed91069))
+* **llm:** log prompt token estimates at 2.45 characters per token ([#352](https://github.com/Garblesnarff/infinite-realms-app/issues/352)) ([07515e7](https://github.com/Garblesnarff/infinite-realms-app/commit/07515e728834cf899e486f1df87761f4953cdaf2))
+* **map:** drop a travel line staged while there was no composer ([#2179](https://github.com/Garblesnarff/infinite-realms-app/issues/2179)) ([100a6cc](https://github.com/Garblesnarff/infinite-realms-app/commit/100a6ccf4bfcedcde72a78a5003783aa2cd67cf6))
+* **memory:** tell the DM that the dead stay dead ([#2177](https://github.com/Garblesnarff/infinite-realms-app/issues/2177)) ([4f47a80](https://github.com/Garblesnarff/infinite-realms-app/commit/4f47a804b8dc24d2a19332d82727c32abecbadbd))
+* **memory:** the engine's deaths win over remembered prose ([#2177](https://github.com/Garblesnarff/infinite-realms-app/issues/2177)) ([c931d3e](https://github.com/Garblesnarff/infinite-realms-app/commit/c931d3ea6bd721e888f9cc6433cf187d278e5078))
+* **memory:** the engine's purse and deaths win over remembered prose; shadow counts ([#2176](https://github.com/Garblesnarff/infinite-realms-app/issues/2176), [#2177](https://github.com/Garblesnarff/infinite-realms-app/issues/2177)) ([647a402](https://github.com/Garblesnarff/infinite-realms-app/commit/647a402f6ba764c7ec5a7d3bba19f95c6cb9acb9))
+* **ops:** price cached prompt tokens at their own rates ([#2267](https://github.com/Garblesnarff/infinite-realms-app/issues/2267)) ([1463802](https://github.com/Garblesnarff/infinite-realms-app/commit/14638026c76e491678985992a051ff0a2373dea3))
+* **premades:** Academy heroes start at level 3 and Jersey Devil heroes at level 5 ([#2083](https://github.com/Garblesnarff/infinite-realms-app/issues/2083)) ([#2221](https://github.com/Garblesnarff/infinite-realms-app/issues/2221)) ([fe4f664](https://github.com/Garblesnarff/infinite-realms-app/commit/fe4f664cd2a42662374ef2a842a1a56b5846b037))
+* **progression:** a Level Up button gives the level the XP has reached ([#2213](https://github.com/Garblesnarff/infinite-realms-app/issues/2213)) ([e4ef386](https://github.com/Garblesnarff/infinite-realms-app/commit/e4ef386b13eadd6363697730900f609a35333a58))
+* **rest:** Arcane and Natural Recovery bring spell slots back ([#2261](https://github.com/Garblesnarff/infinite-realms-app/issues/2261)) ([f24fd61](https://github.com/Garblesnarff/infinite-realms-app/commit/f24fd615a2388acee04c1b7a8efacecc33773d6e))
+* **rolls:** a repeated quick roll gets its own DM turn ([#2134](https://github.com/Garblesnarff/infinite-realms-app/issues/2134)) ([90b21ed](https://github.com/Garblesnarff/infinite-realms-app/commit/90b21edc3b4730a58458e262fb92177e02afb9fb))
+* **rolls:** the NPC-roll prompt follows the target-number setting ([#157](https://github.com/Garblesnarff/infinite-realms-app/issues/157)) ([1c57d05](https://github.com/Garblesnarff/infinite-realms-app/commit/1c57d052268e2255aecffe92f13620696e27b547))
+* **sheet:** no button takes a use and gives nothing ([#2261](https://github.com/Garblesnarff/infinite-realms-app/issues/2261)) ([6a8f5e7](https://github.com/Garblesnarff/infinite-realms-app/commit/6a8f5e77bacb96841c7b4affdb53b9cc2ea186b4))
+* **story-map:** give every name a spot by its own pin ([#2136](https://github.com/Garblesnarff/infinite-realms-app/issues/2136)) ([e6c62b4](https://github.com/Garblesnarff/infinite-realms-app/commit/e6c62b48d688d691c3e2f046859f3539f5ddf209))
+* **story-map:** keep a known zone's name inside the opened region map ([#2137](https://github.com/Garblesnarff/infinite-realms-app/issues/2137)) ([6c93c60](https://github.com/Garblesnarff/infinite-realms-app/commit/6c93c6068c1db3418161394d5694d49f382d3138))
+* **story-map:** name every place the hero knows ([#2136](https://github.com/Garblesnarff/infinite-realms-app/issues/2136)) ([8e0ff4c](https://github.com/Garblesnarff/infinite-realms-app/commit/8e0ff4c4fd4b090fb7c0fd44b3698a911b56cc6f))
+* **story-map:** show only the current place's scene art ([#2135](https://github.com/Garblesnarff/infinite-realms-app/issues/2135)) ([1be2ec6](https://github.com/Garblesnarff/infinite-realms-app/commit/1be2ec6c1021f2d76665a4f9c85d1198801797d1))
+* **story:** keep the newest reply's first line in view ([#2132](https://github.com/Garblesnarff/infinite-realms-app/issues/2132)) ([c6d607b](https://github.com/Garblesnarff/infinite-realms-app/commit/c6d607bbc7c506d4a153b26f809649c81afc9918))
+* **story:** the sheet's Cast button takes its slot in the story ([#2291](https://github.com/Garblesnarff/infinite-realms-app/issues/2291)) ([bc2c7fd](https://github.com/Garblesnarff/infinite-realms-app/commit/bc2c7fd368403e0c6c3e161f41f1dd6704ecc638))
+* **table:** choosing a place to travel to sends the turn ([#2179](https://github.com/Garblesnarff/infinite-realms-app/issues/2179)) ([a6b326a](https://github.com/Garblesnarff/infinite-realms-app/commit/a6b326a4a730e98749034235c0fe0578c9593442))
+* **table:** readable headings on the end screen on a phone ([#2137](https://github.com/Garblesnarff/infinite-realms-app/issues/2137)) ([97ae5c3](https://github.com/Garblesnarff/infinite-realms-app/commit/97ae5c3bd496b0cb2b18d4aff621eac72c731990))
+* **table:** the story clock and Inspiration lines are visible, and gold reads with spaces ([#2136](https://github.com/Garblesnarff/infinite-realms-app/issues/2136)) ([bccec5c](https://github.com/Garblesnarff/infinite-realms-app/commit/bccec5c218fd201a627acabb7fab03a15dc3c45a))
+* **ui:** gold buttons are 14 px on a phone ([#2137](https://github.com/Garblesnarff/infinite-realms-app/issues/2137)) ([9f260ed](https://github.com/Garblesnarff/infinite-realms-app/commit/9f260ed1b8f270904282ff0f639ffbb44b7997aa))
+* **voice:** paid clips are played, and a lost listener ends the call ([#1941](https://github.com/Garblesnarff/infinite-realms-app/issues/1941)) ([c94797e](https://github.com/Garblesnarff/infinite-realms-app/commit/c94797e797f322c7e109e5d695aa70f733267ecc))
+* **voice:** the voice speaks only the story ([#63](https://github.com/Garblesnarff/infinite-realms-app/issues/63)) ([66cd13a](https://github.com/Garblesnarff/infinite-realms-app/commit/66cd13ac6287b8fba5aeb0b2e66aa9d66b32d60a))
+
+
+### Performance
+
+* **llm:** cache the scene lore with a second marker ([#352](https://github.com/Garblesnarff/infinite-realms-app/issues/352)) ([d9a27e8](https://github.com/Garblesnarff/infinite-realms-app/commit/d9a27e895fca043af66c9e681d25c8dd5a3d69a7))
+
+
+### Tests
+
+* **llm:** restate the prompt diet baseline in the counter's new unit ([#352](https://github.com/Garblesnarff/infinite-realms-app/issues/352)) ([ef9c528](https://github.com/Garblesnarff/infinite-realms-app/commit/ef9c528f1afeebeb4e75e4c44c5c09e3195513a1))
+* **story-map:** a reply waits while the map is still loading ([#2135](https://github.com/Garblesnarff/infinite-realms-app/issues/2135)) ([a24bf58](https://github.com/Garblesnarff/infinite-realms-app/commit/a24bf584ad8d6052b170a52a638df3b79b930703))
+* **story-map:** check repeated prompt bytes ([8115ab8](https://github.com/Garblesnarff/infinite-realms-app/commit/8115ab8cb38517641f8dc286e8d9d1ad30515c32))
+* two flaky real-DB suites ([4f6984b](https://github.com/Garblesnarff/infinite-realms-app/commit/4f6984b3159b6be7e1d3218d9cbfe0e597043c76))
+* **voice:** wait for the fallback line, which comes after the button ([#2237](https://github.com/Garblesnarff/infinite-realms-app/issues/2237)) ([3f6b83d](https://github.com/Garblesnarff/infinite-realms-app/commit/3f6b83dfc9db4c1a53ff4a59b57ce1b0db1fa66f))
+
+
+### CI/CD
+
+* run layout browser specs on relevant pull requests ([#2119](https://github.com/Garblesnarff/infinite-realms-app/issues/2119)) ([6eee572](https://github.com/Garblesnarff/infinite-realms-app/commit/6eee5728ce29947ede41e785e38ae8aeb38d50c7))
+
 ## [0.69.0](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.68.4...v0.69.0) (2026-12-23)
 
 

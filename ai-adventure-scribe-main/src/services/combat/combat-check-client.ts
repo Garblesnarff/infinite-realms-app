@@ -352,6 +352,7 @@ export async function runDeclaredCombatCheck(
   }
 
   const targetLabel = intent.targetName;
+  const shoveOutcome = context.shoveOutcome ?? intent.shoveOutcome;
   return runCombatCheck(
     {
       kind: intent.kind,
@@ -364,7 +365,7 @@ export async function runDeclaredCombatCheck(
       actorId: context.actorId,
       actorLabel: context.actorLabel,
       checkModifier: context.checkModifier,
-      ...(context.shoveOutcome ? { shoveOutcome: context.shoveOutcome } : {}),
+      ...(shoveOutcome ? { shoveOutcome } : {}),
       ...(context.origin ? { origin: context.origin } : {}),
     },
   );

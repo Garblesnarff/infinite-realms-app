@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { useMessageSendQueue } from '../use-message-send-queue';
 
+import { CharacterProvider } from '@/contexts/CharacterContext';
 import {
   hasPendingCombatEntryConfirmation,
   requestCombatEntryAnswer,
@@ -46,7 +47,7 @@ describe('a roll answer queued behind a fight prompt (#1678)', () => {
       }
     });
 
-    const { result } = renderHook(() => useMessageSendQueue());
+    const { result } = renderHook(() => useMessageSendQueue(), { wrapper: CharacterProvider });
     result.current.actualSendMessageRef.current = send;
 
     let attack!: Promise<void>;

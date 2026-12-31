@@ -24,7 +24,7 @@ export class NarrativeLedgerService {
     input: AssertFactInput,
     userId: string,
   ): Promise<AssertFactResult<NarrativeFact>> {
-    await SessionService.getSessionById(input.sessionId, userId);
+    const session = await SessionService.getSessionById(input.sessionId, userId);
     const subjectName = canonicalSubjectName(input.subjectName);
 
     return db.transaction(async (tx) => {
@@ -70,7 +70,8 @@ export class NarrativeLedgerService {
         .values({
           id,
           sessionId: input.sessionId,
-          campaignId: input.campaignId,
+          // The session's own campaign, whatever campaign the caller names.
+          campaignId: session.campaignId,
           subjectType: input.subjectType,
           subjectName,
           predicate: input.predicate,

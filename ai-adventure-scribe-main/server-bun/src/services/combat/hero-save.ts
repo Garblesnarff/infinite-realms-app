@@ -5,6 +5,7 @@
 import { and, desc, eq } from 'drizzle-orm';
 
 import { getActiveConditionNames, getParticipantAbilityProfile } from './data-access.js';
+import { heroRace } from './hero-race.js';
 import { loadActiveTacticalMap } from './tactical-map-store.js';
 import { db } from '../../../../db/client';
 import {
@@ -23,6 +24,7 @@ import {
   auraOfProtectionWords,
   dangerSenseApplies,
 } from '../../../../shared/class-roll-features';
+import { racialSaveAdvantage, type SaveThreat } from '../../../../shared/racial-traits';
 import { saveBonusOf } from '../../../../shared/save-bonus';
 import { getDistance } from '../../tactical/engine.js';
 
@@ -136,35 +138,41 @@ export interface HeroSave {
   /** The part of `bonus` that is Aura of Protection. */
   auraBonus: number;
   advantage: boolean;
-  /** The class features for the save line: "+3 Aura of Protection; advantage: Danger Sense". */
+  /** What stands in the save line: "+3 Aura of Protection; advantage: Danger Sense, Brave". */
   words?: string;
 }
 
 /**
  * One saving throw of a hero (#2281). Every save that the engine rolls for him reads it here: a
  * spell, an area, a Boss Move and concentration. `seat` is his place in the fight; without it the
- * live fight is looked up.
+ * live fight is looked up. `against` is what the save is made against, for the traits of his race
+ * (#2327). A spell is the common case, so a caller that says nothing rolls against a spell.
  */
 export async function heroSave(
   characterId: string,
   ability: string,
   seat?: Seat,
+  against: readonly SaveThreat[] = ['spell'],
 ): Promise<HeroSave> {
   const profile = await getParticipantAbilityProfile({ characterId });
   const place = seat ?? (await liveSeat(characterId));
   const auraBonus = place
     ? await auraOfProtectionFor(place.encounterId, place.participantId)
     : await ownAura(characterId, profile.scores.cha ?? 10);
-  const advantage =
+  const dangerSense =
     !!place && ability.startsWith('dex') && (await hasDangerSense(place.participantId));
+  const advantages = [
+    ...(dangerSense ? [DANGER_SENSE] : []),
+    ...(against.length ? racialSaveAdvantage(await heroRace(characterId), ability, against) : []),
+  ];
   const words = [
     ...(auraBonus > 0 ? [auraOfProtectionWords(auraBonus)] : []),
-    ...(advantage ? [`advantage: ${DANGER_SENSE}`] : []),
+    ...(advantages.length ? [`advantage: ${advantages.join(', ')}`] : []),
   ].join('; ');
   return {
     bonus: saveBonusOf(profile, ability) + auraBonus,
     auraBonus,
-    advantage,
+    advantage: advantages.length > 0,
     ...(words ? { words } : {}),
   };
 }

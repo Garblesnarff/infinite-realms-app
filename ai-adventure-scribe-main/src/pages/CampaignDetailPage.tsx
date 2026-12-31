@@ -28,6 +28,7 @@ import {
   withStartingPackageEquipped,
 } from '../../shared/creation-armor-class';
 import { computeMaxHitPointsForLevel } from '../../shared/level-1-hit-points';
+import { STORY_TURNS_A_DAY } from '../../shared/plan-features';
 
 import type { StarterCharacterTemplate } from '@/hooks/use-starter-character-templates';
 
@@ -43,13 +44,17 @@ import {
 } from '@/components/ui/dialog';
 import { useAuth } from '@/contexts/AuthContext';
 import { checkHeroName, heroEpithetName } from '@/data/hero-names';
-import { HeroFan } from '@/features/campaigns/table/HeroFan';
+import { ContinueStoryCard } from '@/features/campaign/components/list/ContinueStoryCard';
+import { HeroFan, PlayOrStartOver } from '@/features/campaigns/table/HeroFan';
 import { HeroNameField } from '@/features/campaigns/table/HeroNameField';
 import { tableImageUrl } from '@/features/campaigns/table/image-url';
 import { useTableLookActive } from '@/features/campaigns/table/useTableLookActive';
+import { HeroChoice } from '@/features/own-hero/HeroChoice';
+import { isFreePlan } from '@/features/session-start/use-free-hero-adventures';
 import { useStarterCampaign } from '@/hooks/use-starter-campaigns';
 import { useStarterCharacterTemplates } from '@/hooks/use-starter-character-templates';
 import logger from '@/lib/logger';
+import { fetchWhenIdle, loadGamePage } from '@/routes/early-code';
 import {
   getAbilityScores,
   seedStarterCharacter,
@@ -71,8 +76,10 @@ const PENDING_HERO_KEY = 'ir-pending-starter-hero';
  * never lands leaves the entry for the rest of the tab, and a later visit
  * to the same campaign while signed in would silently start a campaign and
  * a character with no click.
+ * It lives as long as the sign-in that it waits for (`OAUTH_STATE_MAX_AGE_SECONDS` on the server):
+ * a new player who waits for the code by email lost the chosen hero after ten minutes (#2320).
  */
-const PENDING_HERO_TTL_MS = 10 * 60 * 1000;
+const PENDING_HERO_TTL_MS = 30 * 60 * 1000;
 
 /** A request error carrying an HTTP status (user-data-api errors do). */
 function isUnauthorizedError(err: unknown): boolean {
@@ -213,6 +220,7 @@ const HeroCard: React.FC<HeroCardProps> = ({
             Start over from the beginning
           </Button>
         )}
+        {signedIn && canStartFresh && <PlayOrStartOver playName={playName} />}
       </div>
     </article>
   );
@@ -221,13 +229,18 @@ const HeroCard: React.FC<HeroCardProps> = ({
 const CampaignDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, userPlan } = useAuth();
   const tableLook = useTableLookActive();
   const [searchParams] = useSearchParams();
   // The death screen's "Choose a new hero" names the campaign it came from.
   // Play in that campaign instead of resolving the starter by its title.
   const requestedCampaignId = searchParams.get('campaignId');
-  const { campaign, isLoading: campaignLoading, error: campaignError } = useStarterCampaign(slug);
+  const {
+    campaign,
+    isLoading: campaignLoading,
+    error: campaignError,
+    retry: retryCampaign,
+  } = useStarterCampaign(slug);
   const {
     templates,
     isLoading: templatesLoading,
@@ -242,7 +255,17 @@ const CampaignDetailPage: React.FC = () => {
     fresh: boolean;
     heroName?: string;
   } | null>(null);
+  // #2344: the button is at the end of a long section, so the page goes to the message.
+  const showFailedStart = React.useCallback((message: HTMLDivElement | null) => {
+    message?.scrollIntoView?.({ block: 'center' });
+  }, []);
   const [sessionExpired, setSessionExpired] = React.useState(false);
+  // The hero chosen before sign-in, after the return: shown on the page again, or not here any more.
+  const [returned, setReturned] = React.useState<{
+    slug?: string;
+    hero: { id: string; name: string } | 'waits' | 'gone';
+  } | null>(null);
+  const returnedHero = returned?.slug === slug ? returned?.hero : undefined;
   // The hero's living games, waiting for the player to continue one or start over (#2118).
   const [resume, setResume] = React.useState<{
     rows: ReturnType<typeof buildSavedPlaythroughs>;
@@ -263,6 +286,8 @@ const CampaignDetailPage: React.FC = () => {
   const starterTitle = campaign?.title;
   const saveLookupKey = JSON.stringify([saveLookupUserId, starterId, requestedCampaignId]);
   const canChooseHero = templates.length > 0;
+  // #2357: the player reads the page and picks a hero; the game's code (1.1 MB) comes meanwhile.
+  React.useEffect(() => (canChooseHero ? fetchWhenIdle(loadGamePage) : undefined), [canChooseHero]);
   React.useEffect(() => {
     setSavedSessions(null);
     if (!saveLookupUserId || !starterTitle || !canChooseHero) return;
@@ -480,6 +505,7 @@ const CampaignDetailPage: React.FC = () => {
       return;
     }
     returnVisitKeyRef.current = null;
+    setReturned(null);
     try {
       sessionStorage.removeItem(PENDING_HERO_KEY);
     } catch {
@@ -523,7 +549,10 @@ const CampaignDetailPage: React.FC = () => {
       returnVisitKeyRef.current = null;
       return;
     }
-    if (templatesError) return;
+    if (templatesError) {
+      setReturned({ slug, hero: 'waits' });
+      return;
+    }
     const template = templates.find((candidate) => candidate.id === templateId);
     sessionStorage.removeItem(PENDING_HERO_KEY);
     // Resumed (or found gone) once: an entry the start re-arms (a 401 inside
@@ -532,11 +561,11 @@ const CampaignDetailPage: React.FC = () => {
     if (template) {
       const resumedName =
         typeof pendingName === 'string' ? checkHeroName(pendingName, template.name) : null;
-      void playAsRef.current(
-        template,
-        false,
-        resumedName?.ok && pendingName !== '' ? resumedName.name : undefined,
-      );
+      const heroName = resumedName?.ok && pendingName !== '' ? resumedName.name : undefined;
+      setReturned({ slug, hero: { id: template.id, name: heroName ?? '' } });
+      void playAsRef.current(template, false, heroName);
+    } else {
+      setReturned({ slug, hero: 'gone' });
     }
   }, [user, campaign, templatesLoading, templatesError, templates, slug, location.key]);
 
@@ -565,8 +594,8 @@ const CampaignDetailPage: React.FC = () => {
 
   const handleSignIn = React.useCallback((): void => {
     const apiUrl = import.meta.env?.VITE_API_URL || '';
-    window.location.href = `${apiUrl}/v1/auth/login?returnTo=${encodeURIComponent(`/explore/${slug}#heroes`)}`;
-  }, [slug]);
+    window.location.href = `${apiUrl}/v1/auth/login?returnTo=${encodeURIComponent(`/explore/${slug}${location.search}#heroes`)}`;
+  }, [slug, location.search]);
 
   const showSessionExpired =
     sessionExpired || (templatesError !== null && isUnauthorizedError(templatesError));
@@ -596,7 +625,7 @@ const CampaignDetailPage: React.FC = () => {
           {campaignError ? (
             <div role="alert" className="mb-8">
               <p className="text-muted-foreground mb-4">Check your connection and try again.</p>
-              <Button variant="ir-gold" onClick={() => navigate(0)}>
+              <Button variant="ir-gold" onClick={retryCampaign}>
                 Try again
               </Button>
             </div>
@@ -815,11 +844,21 @@ const CampaignDetailPage: React.FC = () => {
         )}
 
         {/* Heroes */}
-        <section id="heroes" className="mb-12">
+        {/* No scroll anchor: a "Continue your story" card that comes late pushed itself out of view. */}
+        <section id="heroes" className="mb-12 [overflow-anchor:none]">
+          {/* In this section, because the way back from the game lands on it (#2402). */}
+          {user && <ContinueStoryCard adventure={campaign} />}
           <h2 className="font-heading text-xl text-infinite-gold mb-1">Choose your hero</h2>
           <p className="mb-4 text-[13px] text-muted-foreground max-[700px]:text-sm">
             You can view your hero’s full stats, abilities, and gear after you start.
           </p>
+          {/* Said before he starts, not at the last turn (#2393). */}
+          {(!user || isFreePlan(userPlan)) && (
+            <p className="mb-4 text-[15px] text-[#d4dbef]">
+              Free: up to {STORY_TURNS_A_DAY.free} story turns a day. You can go on tomorrow, right
+              where you stopped.
+            </p>
+          )}
 
           {templatesLoading ? (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-4" aria-busy="true">
@@ -861,7 +900,9 @@ const CampaignDetailPage: React.FC = () => {
             >
               <p className="font-semibold text-foreground">We could not load the heroes.</p>
               <p className="text-sm text-muted-foreground mt-1">
-                Try again. If it keeps failing, pick another campaign.
+                {returnedHero === 'waits'
+                  ? 'The hero you chose is kept. Try again to start your adventure.'
+                  : 'Try again. If it keeps failing, pick another campaign.'}
               </p>
               <Button variant="ir-gold" onClick={retryTemplates} className="mt-3 min-h-11">
                 Try again
@@ -883,6 +924,7 @@ const CampaignDetailPage: React.FC = () => {
             <>
               {failedStart && (
                 <div
+                  ref={showFailedStart}
                   role="alert"
                   className="rounded-[13px] border border-[color:color-mix(in_srgb,var(--ir-hp-bad)_50%,transparent)] bg-[color:color-mix(in_srgb,var(--ir-hp-bad)_7%,transparent)] p-4 mb-4"
                 >
@@ -899,32 +941,41 @@ const CampaignDetailPage: React.FC = () => {
                   </Button>
                 </div>
               )}
-              {tableLook ? (
-                <HeroFan
-                  vitals={templateVitals}
-                  templates={templates}
-                  disabled={startingTemplate !== null}
-                  signedIn={Boolean(user)}
-                  canStartFresh={canStartFresh}
-                  onPlay={(candidate, fresh, heroName) => void playAs(candidate, fresh, heroName)}
-                />
-              ) : (
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                  {templates.map((template) => (
-                    <HeroCard
-                      key={template.id}
-                      template={template}
-                      isStarting={startingTemplate?.id === template.id}
-                      startDisabled={startingTemplate !== null}
-                      signedIn={Boolean(user)}
-                      canStartFresh={canStartFresh(template)}
-                      onPlay={(candidate, fresh, heroName) =>
-                        void playAs(candidate, fresh, heroName)
-                      }
-                    />
-                  ))}
-                </div>
+              {returnedHero === 'gone' && (
+                <p role="status" className="mb-4 font-semibold text-foreground">
+                  The hero you chose is not in this adventure any more. Choose another hero.
+                </p>
               )}
+              <HeroChoice starter={campaign} signedIn={Boolean(user)}>
+                {tableLook ? (
+                  <HeroFan
+                    key={typeof returnedHero === 'object' ? returnedHero.id : 'first'}
+                    chosen={typeof returnedHero === 'object' ? returnedHero : null}
+                    vitals={templateVitals}
+                    templates={templates}
+                    disabled={startingTemplate !== null}
+                    signedIn={Boolean(user)}
+                    canStartFresh={canStartFresh}
+                    onPlay={(candidate, fresh, heroName) => void playAs(candidate, fresh, heroName)}
+                  />
+                ) : (
+                  <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+                    {templates.map((template) => (
+                      <HeroCard
+                        key={template.id}
+                        template={template}
+                        isStarting={startingTemplate?.id === template.id}
+                        startDisabled={startingTemplate !== null}
+                        signedIn={Boolean(user)}
+                        canStartFresh={canStartFresh(template)}
+                        onPlay={(candidate, fresh, heroName) =>
+                          void playAs(candidate, fresh, heroName)
+                        }
+                      />
+                    ))}
+                  </div>
+                )}
+              </HeroChoice>
             </>
           )}
         </section>

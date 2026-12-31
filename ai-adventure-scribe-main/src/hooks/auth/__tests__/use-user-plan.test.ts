@@ -2,7 +2,7 @@
 import { renderHook, act, waitFor } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-import { useUserPlan } from '../use-user-plan';
+import { PLAN_SEEN_KEY, useUserPlan } from '../use-user-plan';
 
 import { isOffline } from '@/utils/network';
 
@@ -339,5 +339,65 @@ describe('useUserPlan', () => {
     });
 
     expect(result.current.userPlan).toBeNull();
+  });
+
+  // #2393: a game that is open in another tab knows of Legend without a reload.
+  describe('the plan in the other open tabs', () => {
+    const answer = (plan: string): void => {
+      (global.fetch as any).mockImplementation(async () => ({
+        ok: true,
+        json: async () => ({ plan }),
+      }));
+    };
+    /** What the browser tells this tab when another tab writes. */
+    const otherTabWrites = (newValue: string): Promise<void> =>
+      act(async () => {
+        window.dispatchEvent(new StorageEvent('storage', { key: PLAN_SEEN_KEY, newValue }));
+      });
+    const openTab = async (): Promise<{ current: ReturnType<typeof useUserPlan> }> => {
+      window.localStorage.setItem('workos_access_token', mockToken);
+      answer('free');
+      const { result } = renderHook(() => useUserPlan({ user: mockUser, loading: false }));
+      await waitFor(() => expect(result.current.userPlan).toBe('free'));
+      return result;
+    };
+
+    it('writes the plan for the other tabs, one time for each plan', async () => {
+      const write = vi.spyOn(Storage.prototype, 'setItem');
+      const result = await openTab();
+      await act(() => result.current.refreshUserPlan());
+      answer('pro');
+      await act(() => result.current.refreshUserPlan());
+      expect(write.mock.calls.filter(([key]) => key === PLAN_SEEN_KEY)).toEqual([
+        [PLAN_SEEN_KEY, 'user-123:free'],
+        [PLAN_SEEN_KEY, 'user-123:pro'],
+      ]);
+      write.mockRestore();
+    });
+
+    it('asks the server once when another tab saw another plan', async () => {
+      const result = await openTab();
+      answer('pro');
+      await otherTabWrites('user-123:pro');
+      await waitFor(() => expect(result.current.userPlan).toBe('pro'));
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+      await otherTabWrites('user-123:pro');
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it('believes the server, not the storage', async () => {
+      const result = await openTab();
+      await otherTabWrites('user-123:pro');
+      expect(global.fetch).toHaveBeenCalledTimes(2);
+      expect(result.current.userPlan).toBe('free');
+    });
+
+    it('asks nothing for the same plan or another person, and nothing on a focus', async () => {
+      await openTab();
+      await otherTabWrites('user-123:free');
+      await otherTabWrites('user-9:pro');
+      for (let i = 0; i < 5; i += 1) window.dispatchEvent(new Event('focus'));
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
   });
 });

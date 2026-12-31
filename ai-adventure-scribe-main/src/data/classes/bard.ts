@@ -7,7 +7,7 @@ export const bard: CharacterClass = {
   id: 'bard',
   name: 'Bard',
   description: 'An inspiring magician whose power echoes the music of creation.',
-  backgroundImage: '/images/classes/bard-class-card-background.png',
+  backgroundImage: '/images/classes/bard-class-card-background.webp',
   hitDie: 8,
   primaryAbility: 'charisma' as keyof AbilityScores,
   savingThrowProficiencies: ['dexterity', 'charisma'] as (keyof AbilityScores)[],
@@ -15,7 +15,7 @@ export const bard: CharacterClass = {
   numSkillChoices: 3,
   armorProficiencies: ['Light armor'],
   weaponProficiencies: ['Simple weapons', 'Hand crossbows', 'Longswords', 'Rapiers', 'Shortswords'],
-  toolProficiencies: ['Three musical instruments of your choice'],
+  toolProficiencies: ['Three musical instruments'],
   spellcasting: {
     ability: 'charisma' as keyof AbilityScores,
     cantripsKnown: 2,

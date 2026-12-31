@@ -239,6 +239,54 @@ describe('useScrollBehavior newest reply (#2132)', () => {
     element.remove();
   });
 
+  // #2402: the page dropped the words that brought the foe in, and went to an old paragraph.
+  it('goes to the newest line, not to an old reply, when the newest reply leaves the page', () => {
+    const { element, rerender, unmount } = mount();
+    const foeComes: ChatMessage = { text: 'Something climbs on board.', sender: 'dm' };
+    act(() => rerender({ messages: [player, dm] }));
+    act(() => rerender({ messages: [player, dm, player, foeComes] }));
+    expect(element.scrollTop).toBe(1184);
+    act(() => rerender({ messages: [player, dm, player, foeComes, engine] }));
+    act(() => rerender({ messages: [player, dm, player, engine] }));
+    expect(element.scrollTop).toBe(2000);
+    // The saved row brings the words back: they are read from their first line.
+    act(() => rerender({ messages: [player, dm, player, foeComes, engine] }));
+    expect(element.scrollTop).toBe(1184);
+    unmount();
+    element.remove();
+  });
+
+  // #2402: the rows as the server and the action bar save them.
+  const fightRow = (context: Record<string, unknown>): ChatMessage =>
+    ({ text: 'A line of the fight.', sender: 'system', context }) as unknown as ChatMessage;
+  const foeActs = fightRow({ intent: 'combat_npc_result', combatEncounterId: 'e', actionId: 'a' });
+  const heroMoves = fightRow({ ...foeActs.context, intent: 'combat_player_result' });
+  const heroStrikes = fightRow({ engineCards: [{ kind: 'attack' }] });
+  const initiative = fightRow({ engineCards: [{ kind: 'initiative' }] });
+
+  it.each([
+    ['the words that opened the fight, before anyone acted', [initiative], 1184],
+    ['the newest line, after a foe acted', [initiative, foeActs], 2000],
+    ['the newest line, after the hero struck', [initiative, heroStrikes], 2000],
+  ])('a reload in a fight shows %s', (_where, since, top) => {
+    const { element, messagesRef } = createReplyContainer();
+    const { unmount } = renderHook(() => useScrollBehavior(messagesRef, [player, dm, ...since]));
+    expect(element.scrollTop).toBe(top);
+    unmount();
+    element.remove();
+  });
+
+  it('goes to the newest line when the hero moves on the board, not when a foe acts', () => {
+    const { element, rerender, unmount } = mount();
+    act(() => rerender({ messages: [player, dm] }));
+    act(() => rerender({ messages: [player, dm, foeActs] }));
+    expect(element.scrollTop).toBe(1184);
+    act(() => rerender({ messages: [player, dm, foeActs, heroMoves] }));
+    expect(element.scrollTop).toBe(2000);
+    unmount();
+    element.remove();
+  });
+
   it('shows a reply that waited on a roll from its first line once it is revealed', () => {
     const { element, rerender, unmount } = mount();
     const waiting: ChatMessage = {

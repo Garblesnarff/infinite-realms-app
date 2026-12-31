@@ -10,6 +10,7 @@ import { rollDie } from '../../lib/rng.js';
 import { requireAuth } from '../../middleware/auth.js';
 import { planRateLimit } from '../../middleware/rate-limit.js';
 import { CharacterVitalsService } from '../../services/character-vitals-service.js';
+import { heroRace } from '../../services/combat/hero-race.js';
 import { showTargetNumbersForSession } from '../../services/combat/session-target-numbers.js';
 import {
   defaultLethalActProposal,
@@ -95,12 +96,15 @@ export const lethalActRoutes = new Elysia()
       const abilityScore =
         typeof rawScore === 'number' && Number.isFinite(rawScore) ? rawScore : 10;
 
-      const natural = rollDie(20);
+      let natural = rollDie(20);
+      const lucky = natural === 1 && (await heroRace(characterId)).lucky;
+      if (lucky) natural = rollDie(20);
       const resolved = resolveLethalAct({
         proposal,
         abilityScore,
         vitals: current,
         natural,
+        lucky,
         showTargetNumbers: await showTargetNumbersForSession(sessionId),
       });
 

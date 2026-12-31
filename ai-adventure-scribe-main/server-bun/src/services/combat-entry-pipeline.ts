@@ -23,6 +23,7 @@ import {
   synthesizeSceneSpec,
 } from './combat/combat-entry-gate.js';
 import { nameUnresolvedCombatants } from './combat/combat-entry-unnamed-hostile.js';
+import { settleDeclaredAttack } from './combat/declared-attack-target.js';
 import { expandDerivedCombatants } from './combat/encounter-sizing.js';
 import {
   actorKeyOf,
@@ -153,6 +154,34 @@ const isDeclaredCombatant = (
     combatantName.endsWith(` ${declaredName}`) ||
     declaredName.endsWith(` ${combatantName}`)
   );
+};
+
+/**
+ * #2383: the caller took the target from the player's words alone. The DM's reply can name the
+ * creature that the player meant.
+ */
+const settledAttack = (params: {
+  result: LLMResponse;
+  declaredAttack?: DeclaredAttack | null;
+  playerInput?: string | null;
+}): DeclaredAttack | null => {
+  const { declaredAttack, playerInput } = params;
+  if (!declaredAttack || !playerInput) return declaredAttack ?? null;
+  const authored = parseEnvelope(params.result.text)?.combatants;
+  const combatants = (Array.isArray(authored) ? authored : []).flatMap((combatant) => {
+    const { name, monster_id: monsterId } = (combatant ?? {}) as Record<string, unknown>;
+    if (typeof name !== 'string' || !name.trim()) return [];
+    return [{ name: name.trim(), ...(typeof monsterId === 'string' ? { monsterId } : {}) }];
+  });
+  const settled = settleDeclaredAttack(declaredAttack, playerInput, combatants);
+  if (settled !== declaredAttack) {
+    logger.info({
+      msg: 'COMBAT_INTENT_TARGET_SETTLED',
+      from: declaredAttack.actorName,
+      to: settled?.actorName ?? null,
+    });
+  }
+  return settled;
 };
 
 /** The DM's reply with every field that could open or resolve a fight removed. */
@@ -306,9 +335,13 @@ export async function applyCombatEntryGate(params: {
   /** #1595: a declined offer was suppressed; the route tells the player how to start it. */
   onDeclinedSuppressed?: (combatantNames: string[], actorKey: string) => void;
   /** #2139: who the ledger holds as dead. Loaded by default in production; tests pass a stub. */
-  deadActorCheck?: (sessionId: string, userId: string) => Promise<(name: string) => boolean>;
+  deadActorCheck?: (
+    sessionId: string,
+    userId: string,
+  ) => Promise<(name: string, words?: string) => boolean>;
 }): Promise<LLMResponse> {
-  const { combatEntry, declaredAttack, untargetedSpellRoster } = params;
+  const { combatEntry, untargetedSpellRoster } = params;
+  const declaredAttack = settledAttack(params);
   const sanitizedResult = stripUntargetedInitiativeRollRequests(params.result, declaredAttack);
   if (sanitizedResult.error || !combatEntry?.sessionId || !combatEntry.player) {
     return sanitizedResult;
@@ -411,15 +444,23 @@ export async function applyCombatEntryGate(params: {
   }
 
   if (pending && !declaredAttack && untargetedSpellRoster) {
-    const known = pending.combatants.filter((combatant) =>
-      untargetedSpellRoster.some((actor) =>
+    let spellRoster = untargetedSpellRoster;
+    const isKnown = (combatant: CombatEntryPending['combatants'][number]): boolean =>
+      spellRoster.some((actor) =>
         isDeclaredCombatant(combatant, {
           verb: 'cast',
           actorName: actor.name,
           ...(actor.monsterId ? { monsterId: actor.monsterId } : {}),
         }),
-      ),
-    );
+      );
+    // #2373: the roster leaves a kind out after its first death. A second goblin is not invented.
+    if (!pending.combatants.every(isKnown)) {
+      spellRoster = [
+        ...spellRoster,
+        ...(await loadDefaultFallenKinds(combatEntry.sessionId, params.userId)),
+      ];
+    }
+    const known = pending.combatants.filter(isKnown);
     if (known.length === 0) {
       logger.info({
         msg: 'COMBAT_ENTRY_INVENTED_TARGET_DROPPED',
@@ -434,7 +475,7 @@ export async function applyCombatEntryGate(params: {
     const playerId = normalizeCombatantName(combatEntry.player.characterId ?? '');
     envelope = withoutInventedCreatures(
       envelope,
-      untargetedSpellRoster,
+      spellRoster,
       pending.combatants.filter(
         (combatant) => !playerId || normalizeCombatantName(combatant.name) !== playerId,
       ),
@@ -473,8 +514,9 @@ export async function applyCombatEntryGate(params: {
     pending = { ...pending, combatants: named };
   }
 
-  // #2139: a creature the ledger holds as dead is not a foe, whoever named it. The declared-attack
-  // roster applies the same test. A failed read keeps the combatants as they were.
+  // #2139: a person the ledger holds as dead is not a foe, whoever named them. The declared-attack
+  // roster applies the same test. A failed read keeps the combatants as they were. #2373: another
+  // creature of a dead one's kind is a foe; the words of this turn help to tell the two apart.
   let isDead: (name: string) => boolean = () => false;
   let deadDropped = 0;
   const dropDead = (entry: CombatEntryPending): CombatEntryPending => {
@@ -484,10 +526,12 @@ export async function applyCombatEntryGate(params: {
   };
   if (pending) {
     try {
-      isDead = await (params.deadActorCheck ?? loadDefaultDeadActorCheck)(
+      const check = await (params.deadActorCheck ?? loadDefaultDeadActorCheck)(
         combatEntry.sessionId,
         params.userId,
       );
+      const said = [envelope.text, params.playerInput].filter((text) => typeof text === 'string');
+      isDead = (name) => check(name, said.join('\n'));
     } catch (error) {
       logger.warn({
         msg: 'COMBAT_ENTRY_DEAD_LEDGER_UNAVAILABLE',
@@ -726,7 +770,25 @@ async function loadDefaultPlaceFightRecipe(
 async function loadDefaultDeadActorCheck(
   sessionId: string,
   userId: string,
-): Promise<(name: string) => boolean> {
+): Promise<(name: string, words?: string) => boolean> {
   const { loadDeadActorCheck } = await import('./combat/combat-intent-roster.js');
   return loadDeadActorCheck(sessionId, userId);
+}
+
+/** Production loader for the kinds of which one has died. A failed read adds no creature. */
+async function loadDefaultFallenKinds(
+  sessionId: string,
+  userId: string,
+): Promise<readonly CombatIntentActor[]> {
+  try {
+    const { loadFallenKinds } = await import('./combat/combat-intent-roster.js');
+    return await loadFallenKinds(sessionId, userId);
+  } catch (error) {
+    logger.warn({
+      msg: 'COMBAT_ENTRY_FALLEN_KINDS_UNAVAILABLE',
+      sessionId,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return [];
+  }
 }

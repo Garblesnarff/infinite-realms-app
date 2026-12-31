@@ -24,6 +24,7 @@ import {
   UNARMED_STRIKE,
   weaponProfileMatches,
 } from './weapon-catalog.js';
+import { abilityModifier } from '../../../../shared/ability-modifier.js';
 
 import type { WeaponRuleProfile } from './combat-rules.js';
 
@@ -68,21 +69,51 @@ export function nameLooseWeapon(
 }
 
 /**
- * The weapon of an attack that names none (#2236). With the target in melee reach, a melee weapon
- * that is not a thrown one goes first. With the target farther away, a ranged or thrown weapon that
- * can reach it goes first, at normal range before long range. Then the first equipped weapon. One
- * without ammunition is taken only when there is no other. With no known distance, the first one.
+ * The hero's better weapon first (#2396). The rows come in the order of the alphabet, so a Veteran
+ * with a longsword at +8 drew his bow at +4. The value of a swing is the chance to hit AC 14 times the
+ * average damage; weapons of the same value keep their order.
+ */
+export function bestWeaponFirst(
+  weapons: WeaponRuleProfile[],
+  scores: { strength: number | null; dexterity: number | null } | null | undefined,
+): WeaponRuleProfile[] {
+  if (!scores || weapons.length < 2) return weapons;
+  const strength = scores.strength ?? 10;
+  const dexterity = scores.dexterity ?? 10;
+  const value = (weapon: WeaponRuleProfile): number => {
+    const byDexterity = weapon.rangedWeapon || (weapon.finesse && dexterity > strength);
+    const bonus = abilityModifier(byDexterity ? dexterity : strength) + weapon.magicBonus;
+    const [count = 0, sides = 0] = weapon.damageDice.split(/d/i).map(Number);
+    const average = weapon.damageDice.includes('d') ? (count * (sides + 1)) / 2 : count;
+    const toHit = Math.min(19, Math.max(1, 7 + bonus + (weapon.proficient ? 2 : 0))) / 20;
+    return toHit * Math.max(0, average + bonus);
+  };
+  return [...weapons].sort((a, b) => value(b) - value(a));
+}
+
+/**
+ * The weapon of an attack that names none (#2236). The hero's list has his best weapon first. Beside
+ * the target the first one that is no bow is taken; at a reach of 10 feet a melee weapon that is not a
+ * thrown one. With the target farther away, a ranged or thrown weapon that can reach it goes first, at
+ * normal range before long range. Then the first equipped weapon. One without ammunition is taken
+ * only when there is no other. With no known distance, the first one.
+ *
+ * A shot or a throw at long range has disadvantage. When the caller says that the hero can walk to
+ * the target with his best weapon, he takes that one instead, as the Attack button does (#2396).
  */
 export function defaultWeapon(
   equipped: WeaponRuleProfile[],
   carried: WeaponRuleProfile[],
   targetDistanceFeet: number | undefined,
+  canWalkTo?: (weapon: WeaponRuleProfile) => boolean,
 ): WeaponRuleProfile | undefined {
   if (targetDistanceFeet === undefined) return equipped[0];
   const loaded = equipped.filter(
     (weapon) => !carried.some((row) => row.id === weapon.id && row.missingAmmunition),
   );
   const fallback = loaded[0] ?? equipped[0];
+  // Beside the target the best one that is no bow, a dagger too: it is a melee attack there (#2396).
+  if (targetDistanceFeet <= 5) return loaded.find((weapon) => !weapon.rangedWeapon) ?? fallback;
   // A thrown weapon has a long range; a reach weapon (glaive, 10 ft) does not.
   const melee = loaded.find(
     (weapon) =>
@@ -91,10 +122,11 @@ export function defaultWeapon(
       targetDistanceFeet <= Math.max(5, weapon.normalRange),
   );
   if (melee) return melee;
-  if (targetDistanceFeet <= 5) return fallback;
   const missiles = loaded.filter((weapon) => weapon.rangedWeapon || weapon.longRange !== undefined);
+  const inNormalRange = missiles.find((weapon) => targetDistanceFeet <= weapon.normalRange);
+  if (!inNormalRange && fallback && !fallback.ranged && canWalkTo?.(fallback)) return fallback;
   return (
-    missiles.find((weapon) => targetDistanceFeet <= weapon.normalRange) ??
+    inNormalRange ??
     missiles.find((weapon) => targetDistanceFeet <= (weapon.longRange ?? 0)) ??
     fallback
   );
@@ -109,13 +141,14 @@ export function defaultWeapon(
  * When the claimed name is not in the SRD catalog at all there is no type to match, so the
  * default equipped weapon stands in.
  *
- * `targetDistanceFeet` serves only an attack that names no weapon: see `defaultWeapon`.
+ * `targetDistanceFeet` and `canWalkTo` serve only an attack that names no weapon: see `defaultWeapon`.
  */
 export function groundRequestedWeapon(
   requestedWeaponId: string | null | undefined,
   equipped: WeaponRuleProfile[],
   carried: WeaponRuleProfile[] = [],
   targetDistanceFeet?: number,
+  canWalkTo?: (weapon: WeaponRuleProfile) => boolean,
 ): GroundedWeapon {
   const fallback = equipped[0];
   const asProfile = (weapon: WeaponRuleProfile | undefined): WeaponRuleProfile =>
@@ -124,7 +157,7 @@ export function groundRequestedWeapon(
 
   // Nothing was claimed, so nothing can be ungrounded. The default weapon is the answer.
   if (!requestedWeaponId || !normalizeWeaponName(requestedWeaponId)) {
-    const weapon = defaultWeapon(equipped, carried, targetDistanceFeet);
+    const weapon = defaultWeapon(equipped, carried, targetDistanceFeet, canWalkTo);
     return {
       weapon: asProfile(weapon),
       weaponId: idFor(weapon),

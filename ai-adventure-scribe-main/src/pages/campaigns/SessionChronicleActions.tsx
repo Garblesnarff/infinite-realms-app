@@ -5,6 +5,7 @@ import { type SessionListItem } from './SessionCard';
 import { planHasPaidFeatures } from '../../../shared/plan-features';
 
 import { Button } from '@/components/ui/button';
+import { GENERATE_SUMMARY } from '@/features/game-session/components/game/chronicle/chronicle-words';
 import {
   shareChronicle,
   unshareChronicle,
@@ -14,7 +15,7 @@ interface SessionChronicleActionsProps {
   session: SessionListItem;
   userPlan?: string;
   onViewChronicle?: (sessionId: string) => void;
-  onGenerateChronicle?: (sessionId: string) => void;
+  onGenerateChronicle?: (sessionId: string) => Promise<void>;
 }
 
 export const SessionChronicleActions: React.FC<SessionChronicleActionsProps> = ({
@@ -34,6 +35,23 @@ export const SessionChronicleActions: React.FC<SessionChronicleActionsProps> = (
   const [shareStatus, setShareStatus] = React.useState('');
   const [revoked, setRevoked] = React.useState(false);
   const [isMutating, setIsMutating] = React.useState(false);
+  const [startFailed, setStartFailed] = React.useState(false);
+  // The write goes on in the background; when it fails, the row says so (#2373).
+  const couldNotWrite =
+    startFailed || Boolean(session.session_chronicles?.some((row) => row.status === 'failed'));
+
+  const handleGenerate = async (): Promise<void> => {
+    if (isMutating) return;
+    setIsMutating(true);
+    setStartFailed(false);
+    try {
+      await onGenerateChronicle?.(session.id);
+    } catch {
+      setStartFailed(true);
+    } finally {
+      setIsMutating(false);
+    }
+  };
 
   const handleShareLink = async (): Promise<void> => {
     if (!chronicle || isMutating) return;
@@ -121,14 +139,23 @@ export const SessionChronicleActions: React.FC<SessionChronicleActionsProps> = (
           Writing chronicle…
         </p>
       ) : (
-        <Button
-          size="sm"
-          variant="ghost"
-          className="text-muted-foreground h-7 px-2 text-xs"
-          onClick={() => onGenerateChronicle?.(session.id)}
-        >
-          {isPro ? '✨ Generate Chronicle' : '📝 Generate Summary'}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            size="sm"
+            variant="ghost"
+            className="text-muted-foreground h-11 px-2 text-xs"
+            onClick={handleGenerate}
+            disabled={isMutating}
+          >
+            {isPro ? '✨ Generate Chronicle' : `📝 ${GENERATE_SUMMARY}`}
+          </Button>
+          {couldNotWrite && !isMutating && (
+            <span role="alert" className="text-sm text-foreground">
+              The {isPro ? 'chronicle' : 'summary'} could not be written. Your story is safe. Try
+              again.
+            </span>
+          )}
+        </div>
       )}
     </div>
   );

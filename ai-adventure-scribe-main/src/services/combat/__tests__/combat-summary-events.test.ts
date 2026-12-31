@@ -36,6 +36,16 @@ describe('combat summary events (#974)', () => {
     expect(summary.totalDamage).toBe(4);
   });
 
+  it('a hit on its own side is told, and is not in the total (#2373)', () => {
+    const summary = summarizeCombatDamageEvents([
+      { round: 1, side: 'player', damage: 28 },
+      { round: 1, side: 'player', toOwnSide: true, damage: 14 },
+      { round: 2, side: 'npc', damage: 5 },
+    ]);
+    expect(summary.totalDamage).toBe(28);
+    expect(summary.hits.map((hit) => hit.toOwnSide)).toEqual([undefined, true, undefined]);
+  });
+
   it('buildCombatSummaryMessage reads round and side from the actions', () => {
     const message = buildCombatSummaryMessage({
       currentRound: 1,

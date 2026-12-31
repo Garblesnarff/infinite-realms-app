@@ -2,6 +2,7 @@ import { Sparkles } from 'lucide-react';
 import React from 'react';
 
 import { Badge } from '@/components/ui/badge';
+import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
 import { type Character } from '@/types/character';
 
 interface CharacterPreviewHeaderProps {
@@ -18,8 +19,9 @@ export const CharacterPreviewHeader: React.FC<CharacterPreviewHeaderProps> = ({
       <div className="relative">
         <div className="w-20 h-20 mx-auto bg-gradient-to-br from-infinite-purple to-infinite-gold rounded-full flex items-center justify-center border-4 border-infinite-gold/40 shadow-lg">
           {character.avatar_url ? (
-            <img
-              src={character.avatar_url}
+            <SmallPicture
+              source={character.avatar_url}
+              pixels={[240, 240]}
               alt={character.name || 'Character'}
               className="w-full h-full object-cover rounded-full"
             />

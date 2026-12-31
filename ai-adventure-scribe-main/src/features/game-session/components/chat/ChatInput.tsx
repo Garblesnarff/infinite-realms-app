@@ -2,19 +2,24 @@ import { Send, Paperclip, Smile, Dice6, Loader2, Feather } from 'lucide-react';
 import React, { useState, useRef, useEffect, useId } from 'react';
 
 import { useClearComposerDraft, useComposerDraft } from './composer-draft';
+import { PlayerInDangerCard } from './PlayerInDangerCard';
+import { isAboutThePlayersOwnLife } from '../../../../../shared/player-in-danger';
 import { PLAYER_INPUT_MAX_CHARS } from '../../../../../shared/player-input-cap';
 import { ATTACK_WAIT_RESOLVING } from '../game/message/turn-wait-copy';
 
+import { SendFeedbackModal } from '@/components/feedback/SendFeedbackModal';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Z_INDEX } from '@/constants/z-index';
+import { useOptionalAuth } from '@/contexts/AuthContext';
 import { cn } from '@/lib/utils';
 import {
   clearPendingInput,
   isSessionEnded,
   loadPendingInput,
   savePendingInput,
+  SIGN_IN_AGAIN_EVENT,
 } from '@/services/auth/TokenService';
 import {
   getDiceCommandSuggestions,
@@ -23,6 +28,8 @@ import {
 } from '@/utils/diceCommandParser';
 
 interface ChatInputProps {
+  /** The game this composer is in. Unsent text is kept only with it (#2313). */
+  sessionId?: string;
   retryInFlight?: boolean;
   onSendMessage: (message: string) => void | Promise<void>;
   isDisabled: boolean;
@@ -57,6 +64,7 @@ interface ChatInputProps {
  */
 export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
   const {
+    sessionId,
     onSendMessage,
     isDisabled,
     isReconnecting = false,
@@ -68,7 +76,8 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
     disabledReason,
     placeholder,
   } = props;
-  const [input, setInput] = useState(loadPendingInput);
+  const userId = useOptionalAuth()?.user?.id;
+  const [input, setInput] = useState(() => loadPendingInput({ userId, sessionId }));
   const [isExpanded, setIsExpanded] = useState(false);
   /** The dice button offers the player's last roll again (#2134). */
   const [quickRoll, setQuickRoll] = useState('/roll 1d20');
@@ -76,12 +85,18 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
   const [diceSuggestions, setDiceSuggestions] = useState<string[]>([]);
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [isRetrying, setIsRetrying] = useState(false);
+  const [isReporting, setIsReporting] = useState(false);
   const retryErrorRef = useRef<string | undefined>(sendError);
   useEffect(() => {
     if (sendError || !retryInFlight) retryErrorRef.current = sendError;
   }, [sendError, retryInFlight]);
   const visibleSendError = sendError ?? (retryInFlight ? retryErrorRef.current : undefined);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  // #66: a message that is probably about the player's own life waits here for his answer.
+  const [askedBefore, setAskedBefore] = useState<'send' | 'retry' | null>(null);
+  const meantHeroRef = useRef(new Set<string>());
+  const mustAsk = (text: string): boolean =>
+    !meantHeroRef.current.has(text) && isAboutThePlayersOwnLife(text);
   const draft = useComposerDraft();
   const clearDraft = useClearComposerDraft();
   const baseId = useId();
@@ -110,10 +125,15 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
       });
     // A send request is used one time: a remount must not send a draft that waited in the box.
     if (draft.send) clearDraft?.();
-    if (draft.send && !isDisabled && draft.text.length <= PLAYER_INPUT_MAX_CHARS) {
+    if (
+      draft.send &&
+      !isDisabled &&
+      draft.text.length <= PLAYER_INPUT_MAX_CHARS &&
+      !mustAsk(draft.text)
+    ) {
       if (travelInFlightRef.current) return;
       travelInFlightRef.current = true;
-      savePendingInput(draft.text);
+      savePendingInput(draft.text, { userId, sessionId });
       void (async (): Promise<void> => {
         try {
           await onSendMessage(draft.text);
@@ -140,6 +160,15 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
     const end = field.value.length;
     field.setSelectionRange(end, end);
   }, [draft, input]);
+
+  // "Sign in again" leaves the page: the text that is typed but not sent comes back after it (#2313).
+  useEffect(() => {
+    const keepText = (): void => {
+      if (input.trim()) savePendingInput(input, { userId, sessionId });
+    };
+    window.addEventListener(SIGN_IN_AGAIN_EVENT, keepText);
+    return () => window.removeEventListener(SIGN_IN_AGAIN_EVENT, keepText);
+  }, [input, userId, sessionId]);
 
   /**
    * Auto-resize textarea based on content and handle dice command suggestions
@@ -179,10 +208,14 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
     if (!input.trim() || isDisabled || isOverCap) return;
 
     const submittedInput = input.trim();
+    if (mustAsk(submittedInput)) {
+      setAskedBefore('send');
+      return;
+    }
     // Keep the exact text in this tab until the request completes. If the
     // refresh terminal state unmounts the game, the composer can restore it
     // after the player signs in again.
-    savePendingInput(submittedInput);
+    savePendingInput(submittedInput, { userId, sessionId });
     setIsExpanded(false);
     setShowDiceSuggestions(false);
 
@@ -200,6 +233,10 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
 
   const handleRetry = async (): Promise<void> => {
     if (!onRetry || isRetrying || retryInFlight || isOverCap) return;
+    if (mustAsk(input.trim())) {
+      setAskedBefore('retry');
+      return;
+    }
 
     setIsRetrying(true);
     try {
@@ -213,6 +250,13 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
     } finally {
       setIsRetrying(false);
     }
+  };
+
+  const handleMeantHero = (): void => {
+    if (!askedBefore) return;
+    meantHeroRef.current.add(input.trim());
+    setAskedBefore(null);
+    void (askedBefore === 'retry' ? handleRetry() : handleSubmit());
   };
 
   /**
@@ -284,7 +328,19 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
 
   return (
     <TooltipProvider>
-      <div className="ir-ts-composer-wrap px-4 pb-4">
+      <PlayerInDangerCard
+        open={askedBefore !== null}
+        onMeantHero={handleMeantHero}
+        onGoBack={() => setAskedBefore(null)}
+        onClosed={() => textareaRef.current?.focus()}
+      />
+      <SendFeedbackModal
+        open={isReporting}
+        onOpenChange={setIsReporting}
+        page={window.location.pathname}
+        sessionId={sessionId}
+      />
+      <div className="ir-ts-composer-wrap px-4 pb-4 max-[699px]:px-2">
         <div className="chat-composer transition-all duration-300 focus-within:ring-2 focus-within:ring-infinite-purple/30 focus-within:ring-offset-2 focus-within:ring-offset-background rounded-2xl bg-card/90 border border-border/60 hover:border-border hover:shadow-lg">
           {/* First in the box: under it, a small phone cut it off with its Retry (#2160). */}
           {visibleSendError && (
@@ -294,20 +350,30 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
             >
               <span>{visibleSendError}</span>
               {onRetry && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleRetry}
-                  disabled={isRetrying || retryInFlight || isOverCap}
-                >
-                  {isRetrying || retryInFlight ? 'Retrying…' : 'Retry'}
-                </Button>
+                <div className="flex shrink-0 items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setIsReporting(true)}
+                  >
+                    Report this
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleRetry}
+                    disabled={isRetrying || retryInFlight || isOverCap}
+                  >
+                    {isRetrying || retryInFlight ? 'Retrying…' : 'Retry'}
+                  </Button>
+                </div>
               )}
             </div>
           )}
 
-          <div className="ir-ts-composer-row flex items-end gap-3 p-3 max-[699px]:flex-wrap max-[699px]:gap-1">
+          <div className="ir-ts-composer-row flex items-end gap-3 p-3 max-[699px]:flex-wrap max-[699px]:gap-x-1 max-[699px]:gap-y-0 max-[699px]:py-1">
             {/* Enhanced Quick action buttons with better touch targets */}
             <div className="flex items-center gap-1 pb-1 max-[699px]:order-2 max-[699px]:flex-1">
               <Tooltip delayDuration={300}>
@@ -375,7 +441,7 @@ export const ChatInput: React.FC<ChatInputProps> = React.memo((props) => {
                     ? disabledReason
                     : (placeholder ?? 'Describe what your character would like to do...')
                 }
-                className="min-h-[20px] max-h-28 resize-none border-0 shadow-none focus:ring-0 focus:border-0 p-0 text-sm leading-relaxed placeholder:text-gray-600 bg-transparent"
+                className="min-h-[20px] max-h-28 resize-none border-0 shadow-none focus:ring-0 focus:border-0 p-0 text-base leading-snug placeholder:text-gray-600 max-lg:placeholder:text-sm bg-transparent lg:text-sm lg:leading-relaxed"
                 disabled={isDisabled}
                 rows={1}
                 aria-label="Describe what your character would like to do"

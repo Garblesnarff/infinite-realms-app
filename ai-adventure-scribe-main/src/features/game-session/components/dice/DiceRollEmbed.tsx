@@ -3,9 +3,10 @@ import { Howl } from 'howler';
 import { Dice1, Dice2, Dice3, Dice4, Dice5, Dice6, Play, Volume2, AlertCircle } from 'lucide-react';
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 
-import { Dice3DSection } from './Dice3DSection';
+import { useDice3D } from './dice-3d-code';
 import { formatRollBreakdown } from './format-roll-breakdown';
 import { naturalDie } from './naturalDie';
+import { LUCKY_WORDS } from '../../../../../shared/lucky';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -25,6 +26,8 @@ interface DiceRollEmbedProps {
   showAnimation?: boolean;
   advantage?: boolean;
   disadvantage?: boolean;
+  /** The hero is a Halfling: a natural 1 is rolled again once (#2327). */
+  lucky?: boolean;
   /**
    * Whether this roll is an attack. Only attacks can critically hit; a natural
    * 20 on a check or save is a "Natural 20", not a "Critical Hit!" (#2343 item 9).
@@ -71,6 +74,7 @@ export const DiceRollEmbed: React.FC<DiceRollEmbedProps> = ({
   showAnimation = true,
   advantage = false,
   disadvantage = false,
+  lucky = false,
   isAttack = false,
 }) => {
   const [result, setResult] = useState<DiceRollResult | null>(null);
@@ -102,6 +106,7 @@ export const DiceRollEmbed: React.FC<DiceRollEmbedProps> = ({
   // Reads the signed-in user's Table > Dice sound setting (default on).
   const diceSoundOn = useDiceSoundEnabled();
   const tableLook = useTableLookActive();
+  const Dice3DSection = useDice3D();
 
   const showNaturalMark = !(tableLook && isAttack);
 
@@ -134,6 +139,7 @@ export const DiceRollEmbed: React.FC<DiceRollEmbedProps> = ({
             purpose,
             advantage,
             disadvantage,
+            lucky,
           });
           resultRef.current = rollResult;
           if (!mountedRef.current) {
@@ -158,6 +164,7 @@ export const DiceRollEmbed: React.FC<DiceRollEmbedProps> = ({
     purpose,
     advantage,
     disadvantage,
+    lucky,
     onRoll,
     isRolling,
     showAnimation,
@@ -185,6 +192,14 @@ export const DiceRollEmbed: React.FC<DiceRollEmbedProps> = ({
   useEffect(() => {
     if (result && !showAnimation) handleSettled();
   }, [result, showAnimation, handleSettled]);
+
+  useEffect(() => {
+    // #2357: the 3D dice are not here yet, or did not load. The roll does not wait for them, and
+    // they do not appear any more beside a number that the player already reads.
+    if (!result || Dice3DSection || settledResult.current === result) return;
+    setAnimationTimedOut(true);
+    handleSettled();
+  }, [result, Dice3DSection, handleSettled]);
 
   useEffect(() => {
     diceSound.current = createDiceSound();
@@ -299,7 +314,7 @@ export const DiceRollEmbed: React.FC<DiceRollEmbedProps> = ({
         )}
 
         {/* 3D Dice Animation Section */}
-        {!animationTimedOut && (
+        {Dice3DSection && !animationTimedOut && (
           <Dice3DSection
             result={result}
             isRolling={isRolling}
@@ -339,6 +354,15 @@ export const DiceRollEmbed: React.FC<DiceRollEmbedProps> = ({
                   </span>
                   {getCriticalityBadge(result)}
                   {getAdvantageIndicator(result)}
+                  {result.lucky && (
+                    <Badge
+                      variant="default"
+                      className="text-xs bg-green-600"
+                      aria-label={LUCKY_WORDS}
+                    >
+                      Lucky
+                    </Badge>
+                  )}
                 </div>
 
                 <div
@@ -390,7 +414,7 @@ export const DiceRollEmbed: React.FC<DiceRollEmbedProps> = ({
               >
                 {/* A separator before the breakdown, so the badge's face value does
                     not run straight into it: "Natural 1 — Natural 1 + Modifier +3 = Total 4" (#2513). */}
-                {`— ${formatRollBreakdown(result)}`}
+                {`— ${formatRollBreakdown(result)}${result.lucky ? `. ${LUCKY_WORDS}.` : ''}`}
               </motion.div>
             </motion.div>
           )}

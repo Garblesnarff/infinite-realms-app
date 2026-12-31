@@ -20,6 +20,7 @@ vi.mock('@/lib/logger', () => ({ default: { error: vi.fn(), warn: vi.fn(), info:
 
 vi.mock('@/contexts/AuthContext', () => ({
   useAuth: () => ({ user: { id: 'user-1' } }),
+  useOptionalAuth: () => ({ user: { id: 'user-1' } }),
 }));
 
 vi.mock('@/features/campaign/components/list/campaign-card', () => ({

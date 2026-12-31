@@ -55,6 +55,7 @@ jobs:
       pull-requests: read
     outputs:
       # A merge-queue run has no single PR to diff, so it runs everything.
+      layout: ${{ github.event_name == 'merge_group' || steps.filter.outputs.layout == 'true' }}
       frontend: ${{ github.event_name == 'merge_group' || steps.filter.outputs.frontend == 'true' }}
       server: ${{ github.event_name == 'merge_group' || steps.filter.outputs.server == 'true' }}
     steps:
@@ -65,6 +66,12 @@ jobs:
         with:
           base: main
           filters: |
+            layout:
+              - '.github/workflows/**'
+              - 'package.json'
+              - 'bun.lock'
+              - 'ai-adventure-scribe-main/{src,shared,public,tailwind,e2e}/**'
+              - 'ai-adventure-scribe-main/*'
             frontend:
               - '.github/workflows/**'
               - 'package.json'
@@ -90,10 +97,21 @@ jobs:
               # The client imports these server-bun files directly (dmResponseSchema,
               # the AppRouter type, the tactical contracts, initiative order and the
               # spell data), so a change there can break tsc, vitest or the build.
+              # scripts/ci/frontend-filter.test.ts fails when one is missing (#2237).
               - 'ai-adventure-scribe-main/server-bun/src/trpc/**'
               - 'ai-adventure-scribe-main/server-bun/src/tactical/**'
               - 'ai-adventure-scribe-main/server-bun/src/services/dm/**'
               - 'ai-adventure-scribe-main/server-bun/src/services/combat/initiative-order.ts'
+              - 'ai-adventure-scribe-main/server-bun/src/services/combat/combat-rules.ts'
+              - 'ai-adventure-scribe-main/server-bun/src/services/combat/data-access.ts'
+              - 'ai-adventure-scribe-main/server-bun/src/services/combat/hp-mechanics.ts'
+              - 'ai-adventure-scribe-main/server-bun/src/services/inventory/inventory-mechanics.ts'
+              - 'ai-adventure-scribe-main/server-bun/src/services/llm-provider-service.ts'
+              - 'ai-adventure-scribe-main/server-bun/src/services/narrative/narrative-ledger-core.ts'
+              - 'ai-adventure-scribe-main/server-bun/src/services/progression/progression-mechanics.ts'
+              - 'ai-adventure-scribe-main/server-bun/src/services/prompt-section-counter.ts'
+              - 'ai-adventure-scribe-main/server-bun/src/services/session/companion-roll.ts'
+              - 'ai-adventure-scribe-main/server-bun/src/utils/circuit-breaker.ts'
               - 'ai-adventure-scribe-main/server-bun/src/data/spellData*'
               - 'ai-adventure-scribe-main/supabase/migrations/**'
             server:
@@ -187,6 +205,7 @@ jobs:
           bun test scripts/ci/check-real-db-test-list.test.ts
           scripts/ci/run-real-db-suites.test.ts scripts/ci/check-server-tests-run.test.ts
           scripts/ci/check-landing-preload.test.ts scripts/security-lint.test.ts
+          scripts/ci/frontend-filter.test.ts
           shared/auth/headless-auth.test.ts shared/__tests__/bounded-integer.test.ts
           tools/jev-pilot/src/
         working-directory: ai-adventure-scribe-main
@@ -471,6 +490,43 @@ jobs:
           DATABASE_URL: postgres://postgres:postgres@127.0.0.1:55432/${{ steps.provision.outputs.db }}
           TEST_DATABASE_URL: postgres://postgres:postgres@127.0.0.1:55432/${{ steps.provision.outputs.db }}
         run: node scripts/ci/run-real-db-suites.mjs
+
+  layout:
+    needs: changes
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.layout == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    env:
+      TABLE_LAYOUT_BASE_URL: http://127.0.0.1:4173
+      VITE_SUPABASE_URL: https://example.supabase.co
+      VITE_SUPABASE_ANON_KEY: playwright-layout-harness
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.bun/install/cache
+            ~/.cache/ms-playwright
+          key: layout-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/bun.lock') }}
+      - run: bun install --frozen-lockfile
+      - run: bun x playwright install --with-deps chromium --only-shell
+      - name: Build fixtures and run layout specs
+        run: |
+          node --input-type=module <<'JS'
+          import { readdirSync } from 'node:fs';
+          import { build } from 'vite';
+          const names = readdirSync('e2e').filter((f) => f.endsWith('.html')).map((f) => f.slice(0, -5));
+          await build({build:{outDir:'layout-dist',minify:false,rollupOptions:{input:Object.fromEntries(names.map(n=>[n,'e2e/'+n+'.html']))}}});
+          JS
+          cat >layout.static.ts <<'TS'
+          import base from './playwright.config';
+          import { layoutSpecs } from './e2e/layout-specs';
+          export default {...base,testMatch:layoutSpecs,projects:undefined,workers:1,webServer:{...base.webServer[2],command:'bun x vite preview --outDir layout-dist --host 127.0.0.1 --port 4173 --strictPort'}};
+          TS
+          bun x playwright test -c layout.static.ts
 
   # Keep the check visible and truthfully skipped until its test harness is
   # self-contained. The old job was never green: it expected an unconfigured

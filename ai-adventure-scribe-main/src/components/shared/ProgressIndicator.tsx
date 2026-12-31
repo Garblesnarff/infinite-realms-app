@@ -77,7 +77,7 @@ const ProgressIndicator: React.FC<ProgressIndicatorProps> = ({
     title: 'text-lg font-semibold',
     badge: 'text-sm',
     progressBarGradient: 'from-blue-500 to-purple-600',
-    stepPreviewCard: 'p-4 bg-gradient-to-r from-slate-50 to-blue-50 border-blue-200',
+    stepPreviewCard: 'p-4 max-sm:px-2 bg-muted border-border',
     currentStepText: 'font-medium text-foreground',
     currentStepDot: 'bg-primary',
     currentStepLabel: 'text-primary font-semibold',
@@ -109,13 +109,13 @@ const ProgressIndicator: React.FC<ProgressIndicatorProps> = ({
           ) : (
             <>
               {isCompleted ? (
-                <CheckCircle className="w-4 h-4 text-success" />
+                <CheckCircle className="w-4 h-4 max-sm:w-3.5 max-sm:h-3.5 text-success" />
               ) : isCurrent ? (
                 <Circle
-                  className={`w-4 h-4 ${theme.currentStepLabel || defaultTheme.currentStepLabel}`}
+                  className={`w-4 h-4 max-sm:w-3.5 max-sm:h-3.5 ${theme.currentStepLabel || defaultTheme.currentStepLabel}`}
                 />
               ) : (
-                <Circle className="w-4 h-4" />
+                <Circle className="w-4 h-4 max-sm:w-3.5 max-sm:h-3.5" />
               )}
             </>
           )}
@@ -162,7 +162,7 @@ const ProgressIndicator: React.FC<ProgressIndicatorProps> = ({
                   className={`w-2 h-2 rounded-full transition-all duration-300 ${
                     i <= currentStep && !skipped.has(i)
                       ? theme.currentStepDot || defaultTheme.currentStepDot
-                      : 'bg-muted-foreground/30'
+                      : 'bg-muted-foreground opacity-40'
                   }`}
                 />
               ))}

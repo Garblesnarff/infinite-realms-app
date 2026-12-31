@@ -1,6 +1,7 @@
 import { Search, Grid, List, Eye, X } from 'lucide-react';
 import React from 'react';
 
+import { StepNeeds } from '../wizard/step-needs';
 import { RaceCardListView, RaceCardCompactView, RaceCardGridView } from './race-selection/RaceCard';
 import { SubraceCard } from './race-selection/SubraceCard';
 import { useRaceSelection } from './race-selection/use-race-selection';
@@ -14,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { baseRaces } from '@/data/raceOptions';
+import { offeredSubraces } from '@/data/races/offered-subraces';
 
 const RaceSelection: React.FC = () => {
   const {
@@ -141,6 +143,13 @@ const RaceSelection: React.FC = () => {
       )}
 
       <div className="space-y-6">
+        <StepNeeds at="race" />
+        <StepNeeds
+          at="subrace"
+          hint={
+            showSubraces ? undefined : `Press ${state.character?.race?.name} to see the subraces.`
+          }
+        />
         {!showSubraces ? (
           <div
             className={
@@ -199,7 +208,7 @@ const RaceSelection: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              {selectedBaseRace?.subraces?.map((subrace) => (
+              {offeredSubraces(selectedBaseRace).map((subrace) => (
                 <SubraceCard
                   key={subrace.id}
                   subrace={subrace}

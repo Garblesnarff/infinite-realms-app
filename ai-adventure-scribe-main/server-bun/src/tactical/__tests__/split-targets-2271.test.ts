@@ -6,6 +6,7 @@ import { describe, expect, test } from 'bun:test';
 
 import { acceptWhateverWasEmitted } from '../accept-attack-dialects.js';
 import { buildTacticalPrompt } from '../prompt.js';
+import { expectLinearRead } from './fixtures/read-cost.js';
 
 import type { DMCombatAction, DMResponse } from '../../services/dm/dm-response-schema.js';
 import type { MapEntity, TacticalMap } from '../types.js';
@@ -148,10 +149,12 @@ describe('a typed spell that names several enemies (#2271)', () => {
     expect(action.slot_level).toBe(level);
   });
 
-  test('500 repeats are read in under a second', () => {
-    const started = performance.now();
-    typed(`I cast Magic Missile at ${'the goblin and the wolf, '.repeat(500)}`, 'magic-missile');
-    typed(`I cast Magic Missile at ${'the '.repeat(500)}`, 'magic-missile');
-    expect(performance.now() - started).toBeLessThan(1000);
-  });
+  test.each(['the goblin and the wolf, ', 'the '])(
+    '500 repeats of "%s" are read one time',
+    (phrase) => {
+      expectLinearRead(phrase, (words) =>
+        typed(`I cast Magic Missile at ${words}`, 'magic-missile'),
+      );
+    },
+  );
 });

@@ -26,6 +26,7 @@ import {
 
 import { mapAuthoritativeCombat } from '@/contexts/combat/authoritative-combat-state';
 import { MessageProvider, useMessageContext } from '@/contexts/MessageContext';
+import { useOpeningFailure } from '@/hooks/opening-failure';
 import { combatEndFactsPending } from '@/hooks/use-ai-response';
 import { useInitialGreeting } from '@/hooks/use-initial-greeting';
 import logger from '@/lib/logger';
@@ -471,12 +472,13 @@ describe('#46 a degraded envelope is a failed turn', () => {
     expect(combatEndFactsPending(SESSION)).toBe(true);
   });
 
-  it('the opening scene: the stand-in that a reload replaces, not the outage text', async () => {
+  // #2320: a stand-in was saved here, and no later visit asked for the real scene.
+  it('the opening scene: nothing goes into the story, and the outage text is not shown', async () => {
     h.rows.list = [];
     replies = [DEGRADED_UNAVAILABLE];
     const onGreetingGenerated = vi.fn(async (_message: any) => undefined);
-    renderHook(() =>
-      useInitialGreeting({
+    const { result } = renderHook(() => ({
+      opening: useInitialGreeting({
         sessionId: SESSION,
         sessionData: { turn_count: 0 } as any,
         characterId: 'hero',
@@ -485,12 +487,12 @@ describe('#46 a degraded envelope is a failed turn', () => {
         messagesLoading: false,
         onGreetingGenerated,
       }),
-    );
-    await waitFor(() => expect(onGreetingGenerated).toHaveBeenCalled());
+      reason: useOpeningFailure(),
+    }));
+    await waitFor(() => expect(result.current.reason).not.toBeNull());
     expect(requests).toHaveLength(1);
-    expect(onGreetingGenerated).toHaveBeenCalledTimes(1);
-    const [row] = onGreetingGenerated.mock.calls[0]!;
-    expect(row.context).toEqual({ isFallback: true });
-    expect(row.text).not.toContain('storyteller service');
+    expect(onGreetingGenerated).not.toHaveBeenCalled();
+    expect(result.current.reason).toContain('The storyteller did not answer.');
+    expect(result.current.reason).not.toContain('storyteller service');
   });
 });

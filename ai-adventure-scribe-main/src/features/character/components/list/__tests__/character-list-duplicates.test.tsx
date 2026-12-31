@@ -22,7 +22,10 @@ const data = vi.hoisted(() => {
 vi.mock('@/features/character/hooks/use-character-list-data', () => ({
   useCharacterListData: () => data,
 }));
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: { id: 'owner' } }) }));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: { id: 'owner' } }),
+  useOptionalAuth: () => ({ user: { id: 'owner' } }),
+}));
 vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 vi.mock('@/hooks/use-image-hot-loading', () => ({
   useCharacterImageHotLoading: () => ({

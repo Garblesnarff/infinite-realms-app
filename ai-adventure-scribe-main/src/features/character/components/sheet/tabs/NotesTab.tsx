@@ -11,6 +11,7 @@ import type { Character, CharacterSheetUpdateFn } from '@/types/character';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
+import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
 import { useToast } from '@/hooks/use-toast';
 
 interface NotesTabProps {
@@ -127,8 +128,9 @@ const NotesTab: React.FC<NotesTabProps> = ({ character, onUpdate }) => {
                   <div className="text-center">
                     {character.image_url ? (
                       <div className="w-48 h-48 mx-auto rounded-lg overflow-hidden border">
-                        <img
-                          src={character.image_url}
+                        <SmallPicture
+                          source={character.image_url}
+                          pixels={[576, 576]}
                           alt={`${character.name} portrait`}
                           className="w-full h-full object-cover"
                         />

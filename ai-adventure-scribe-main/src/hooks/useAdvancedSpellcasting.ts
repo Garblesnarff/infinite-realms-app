@@ -1,7 +1,6 @@
 /* eslint-disable max-lines */
 import { useState, useEffect, useCallback, useMemo } from 'react';
 
-import { abilityModifier as modifierForScore } from '../../shared/ability-modifier';
 import { canonicalSpellId } from '../../shared/spell-aliases';
 
 import type { Spell, Character } from '@/types/character';
@@ -19,8 +18,8 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import logger from '@/lib/logger';
 import { spellApi } from '@/services/spellApi';
+import { wizardSpellcastingModifier } from '@/utils/character/spellcasting-modifier';
 import { getAlwaysPreparedSpells } from '@/utils/character/subclass-grants';
-import { applyRacialBonusesToAbilityScores } from '@/utils/racialAbilityBonuses';
 
 export interface UseAdvancedSpellcastingReturn {
   characterClass: Character['class'] | undefined;
@@ -54,6 +53,8 @@ export interface UseAdvancedSpellcastingReturn {
   applySpellcastingFeatures: () => void;
 }
 
+type SpellcastingUpdates = Partial<Character> & { advancedSpellcastingComplete?: boolean };
+
 /**
  * useAdvancedSpellcasting hook - Extracted from AdvancedSpellcastingSelection.tsx
  * Handles state and logic for advanced spellcasting features during character creation
@@ -65,19 +66,12 @@ export function useAdvancedSpellcasting(): UseAdvancedSpellcastingReturn {
   const characterClass = character?.class;
   const level = character?.level || 1;
   const spellcastingAbility = characterClass?.spellcasting?.ability;
-  const finalScores = character?.abilityScores
-    ? applyRacialBonusesToAbilityScores(
-        character.abilityScores,
-        character.race ?? null,
-        character.subrace ?? null,
-        character.racialAbilityChoices,
-      )
-    : undefined;
-  const abilityModifier = spellcastingAbility
-    ? modifierForScore(finalScores?.[spellcastingAbility]?.score ?? 10)
-    : 0;
+  const abilityModifier = wizardSpellcastingModifier(character);
 
-  const [preparedSpells, setPreparedSpells] = useState<string[]>([]);
+  // #2327: start from the hero's own picks, so that a second visit shows what will be saved.
+  const [pickedSpells, setPreparedSpells] = useState<string[]>(
+    () => character?.preparedSpellIds ?? [],
+  );
   const [selectedMetamagic, setSelectedMetamagic] = useState<string[]>([]);
   const [ritualSpells] = useState<string[]>([]);
   // #763: a Warlock's pact spells are the spells picked on the earlier spell
@@ -122,12 +116,29 @@ export function useAdvancedSpellcasting(): UseAdvancedSpellcastingReturn {
     const book = new Set(spellbook.map(canonicalSpellId));
     return preparable.filter((spell) => book.has(canonicalSpellId(spell.id)));
   }, [allSpells, maxPreparableLevel, spellbook]);
-  const availableRitualSpells = useMemo(
-    () =>
-      allSpells.filter(
-        (spell: Spell) => spell.ritual && spell.level >= 1 && spell.level <= maxPreparableLevel,
-      ),
-    [allSpells, maxPreparableLevel],
+  // #2373: a wizard casts a ritual from his book and a bard one that he knows. A cleric or a druid
+  // can prepare each ritual of the class list.
+  const knownRituals = ['wizard', 'bard'].includes(characterClass?.id ?? '')
+    ? character?.knownSpells
+    : undefined;
+  const availableRitualSpells = useMemo(() => {
+    const rituals = allSpells.filter(
+      (spell: Spell) => spell.ritual && spell.level >= 1 && spell.level <= maxPreparableLevel,
+    );
+    if (!knownRituals?.length) return rituals;
+    const known = new Set(knownRituals.map(canonicalSpellId));
+    return rituals.filter((spell) => known.has(canonicalSpellId(spell.id)));
+  }, [allSpells, maxPreparableLevel, knownRituals]);
+
+  // A pick that the hero cannot prepare any more (another book, another class) does not count.
+  const stillAvailable = useCallback(
+    (ids: string[]): string[] =>
+      isLoadingSpells ? ids : ids.filter((id) => availableSpells.some((spell) => spell.id === id)),
+    [isLoadingSpells, availableSpells],
+  );
+  const preparedSpells = useMemo(
+    () => (canPrepareSpells ? stillAvailable(pickedSpells) : []),
+    [canPrepareSpells, stillAvailable, pickedSpells],
   );
 
   // Subclass-granted always-prepared spells (cleric domain spells, e.g. a
@@ -176,11 +187,9 @@ export function useAdvancedSpellcasting(): UseAdvancedSpellcastingReturn {
   const allSelectionsComplete =
     hasRequiredPreparations && hasRequiredMetamagic && hasRequiredPactSpells;
 
-  /**
-   * Apply all spellcasting selections
-   */
-  const applySpellcastingFeatures = useCallback((): void => {
-    const updates: Partial<Character> & { advancedSpellcastingComplete?: boolean } = {};
+  /** What this step writes on the hero. */
+  const selections = useCallback((): SpellcastingUpdates => {
+    const updates: SpellcastingUpdates = {};
 
     if (canPrepareSpells) {
       // #2710: preparedSpells holds names (for GET /v1/characters/:id/spells
@@ -214,6 +223,8 @@ export function useAdvancedSpellcasting(): UseAdvancedSpellcastingReturn {
 
     if (usesPactMagic) {
       updates.pactMagicSpells = pactMagicSpells;
+      // #2327: the save and the sheet read the known spells, and nothing read the pact picks.
+      updates.knownSpells = pactMagicSpells;
       updates.pactSlots = {
         maximum: pactProgression?.pactSlots || 0,
         current: pactProgression?.pactSlots || 0,
@@ -225,18 +236,7 @@ export function useAdvancedSpellcasting(): UseAdvancedSpellcastingReturn {
       updates.ritualSpells = ritualSpells;
     }
 
-    // Mark advanced spellcasting as complete
-    updates.advancedSpellcastingComplete = true;
-
-    dispatch({
-      type: 'UPDATE_CHARACTER',
-      payload: updates,
-    });
-
-    toast({
-      title: 'Spellcasting Features Applied',
-      description: 'Your advanced spellcasting features have been configured.',
-    });
+    return updates;
   }, [
     canPrepareSpells,
     preparedSpells,
@@ -251,9 +251,22 @@ export function useAdvancedSpellcasting(): UseAdvancedSpellcastingReturn {
     pactProgression,
     usesRitualCasting,
     ritualSpells,
-    dispatch,
-    toast,
   ]);
+
+  /**
+   * Apply all spellcasting selections
+   */
+  const applySpellcastingFeatures = useCallback((): void => {
+    dispatch({
+      type: 'UPDATE_CHARACTER',
+      payload: { ...selections(), advancedSpellcastingComplete: true } as SpellcastingUpdates,
+    });
+
+    toast({
+      title: 'Spellcasting Features Applied',
+      description: 'Your advanced spellcasting features have been configured.',
+    });
+  }, [selections, dispatch, toast]);
 
   // Fetch class-specific spells on component mount
   useEffect(() => {
@@ -290,6 +303,16 @@ export function useAdvancedSpellcasting(): UseAdvancedSpellcastingReturn {
     }
   }, [isLoadingSpells, hasSpellcasting, allSelectionsComplete, applySpellcastingFeatures]);
 
+  // #2327: a pick taken off after that goes off the hero too, or Continue would save the old picks.
+  const wasComplete = (character as SpellcastingUpdates | null)?.advancedSpellcastingComplete;
+  useEffect(() => {
+    if (isLoadingSpells || !hasSpellcasting || allSelectionsComplete || !wasComplete) return;
+    dispatch({
+      type: 'UPDATE_CHARACTER',
+      payload: { ...selections(), advancedSpellcastingComplete: false } as SpellcastingUpdates,
+    });
+  }, [isLoadingSpells, hasSpellcasting, allSelectionsComplete, wasComplete, selections, dispatch]);
+
   // Auto-apply empty configuration for characters with no advanced features
   useEffect(() => {
     if (
@@ -321,7 +344,8 @@ export function useAdvancedSpellcasting(): UseAdvancedSpellcastingReturn {
   const handleSpellPreparation = useCallback(
     (spellId: string, checked: boolean): void => {
       if (checked) {
-        setPreparedSpells((prev) => {
+        setPreparedSpells((picked) => {
+          const prev = stillAvailable(picked);
           if (prev.includes(spellId)) return prev;
           // Always-prepared domain spells are free: they can be picked (or
           // left to the automatic grant) without consuming a prepared slot.
@@ -335,7 +359,7 @@ export function useAdvancedSpellcasting(): UseAdvancedSpellcastingReturn {
         setPreparedSpells((prev) => prev.filter((s) => s !== spellId));
       }
     },
-    [maxPreparedSpells, alwaysPreparedIds, countChosenPreparations],
+    [maxPreparedSpells, alwaysPreparedIds, countChosenPreparations, stillAvailable],
   );
 
   /**

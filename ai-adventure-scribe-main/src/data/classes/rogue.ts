@@ -7,7 +7,7 @@ export const rogue: CharacterClass = {
   id: 'rogue',
   name: 'Rogue',
   description: 'A scoundrel who uses stealth and trickery to overcome obstacles and enemies.',
-  backgroundImage: '/images/classes/rogue-class-card-background.png',
+  backgroundImage: '/images/classes/rogue-class-card-background.webp',
   hitDie: 8,
   primaryAbility: 'dexterity' as keyof AbilityScores,
   savingThrowProficiencies: ['dexterity', 'intelligence'] as (keyof AbilityScores)[],

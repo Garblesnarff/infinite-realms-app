@@ -88,8 +88,10 @@ body.ir-table-look .ir-action-card {
   color: var(--ir-brass-1);
   border: 1px solid var(--ir-brass-2);
 }
+/* #2402: the chosen hero has a thick bright frame. The frame and the lift fit the 12 px gap. */
 body.ir-table-look .ir-action-card[aria-pressed='true'] {
-  transform: translateY(-12px);
+  transform: translateY(-6px);
+  box-shadow: 0 0 0 4px var(--ir-brass-1);
 }
 body.ir-table-look .ir-tent-card {
   background: var(--ir-felt-2);
@@ -396,9 +398,11 @@ body.ir-table-look [data-testid='engine-line-pill'].ir-wax-seal--slate {
 body.ir-table-look .ir-app .ir-tts {
   color: var(--ir-brass-1) !important;
 }
-body.ir-table-look .ir-app .ir-tts svg {
+body.ir-table-look .ir-app .ir-tts * {
   color: var(--ir-brass-1) !important;
 }
+/* #2402: with the waiting line ("The DM is working on your action…"), which was pale on cream. */
+body.ir-table-look .ir-app .chat-composer .text-muted-foreground,
 body.ir-table-look .ir-app .chat-composer .text-gray-400,
 body.ir-table-look .ir-app .chat-composer .text-gray-500,
 body.ir-table-look .ir-app .chat-composer code {
