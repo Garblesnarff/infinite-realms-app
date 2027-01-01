@@ -72,6 +72,20 @@ export const PLAYER_COMBAT_HEALING_SPELLS = [
 
 const HEALING_SPELL_IDS = new Set<string>(PLAYER_COMBAT_HEALING_SPELLS.map((spell) => spell.id));
 
+/**
+ * #2291: the healing spells the server resolves outside a fight. Prayer of Healing takes ten
+ * minutes, so no fight has it.
+ */
+export const STORY_HEALING_SPELLS = [
+  ...PLAYER_COMBAT_HEALING_SPELLS,
+  { id: 'prayer-of-healing', name: 'Prayer of Healing' },
+] as const;
+
+const STORY_HEALING_SPELL_IDS = new Set<string>(STORY_HEALING_SPELLS.map((spell) => spell.id));
+
+export const isStoryHealingSpellId = (spellId: string | null | undefined): boolean =>
+  STORY_HEALING_SPELL_IDS.has(spellId ?? '');
+
 export const isPlayerCombatHealingSpellId = (spellId: string | null | undefined): boolean =>
   HEALING_SPELL_IDS.has(spellId ?? '');
 

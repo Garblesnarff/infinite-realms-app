@@ -313,7 +313,8 @@ export class SpellSlotsService {
     userId: string;
     sessionId: string;
     since: Date | null;
-    spells: Array<{ spellName: string; spellLevel: number }>;
+    /** `slotLevel`: the slot the player named, else the lowest one left. */
+    spells: Array<{ spellName: string; spellLevel: number; slotLevel?: number }>;
   }): Promise<StoryCastSpend[]> {
     const { characterId, userId, sessionId, since, spells } = input;
     for (const spellLevel of new Set(spells.map((spell) => spell.spellLevel))) {
@@ -356,7 +357,7 @@ export class SpellSlotsService {
         if (spent) return spells.map(() => ({ outcome: 'already_spent' as const }));
       }
       const outcomes: StoryCastSpend[] = [];
-      for (const { spellName, spellLevel } of spells) {
+      for (const { spellName, spellLevel, slotLevel: chosen } of spells) {
         const slots = await tx
           .select({
             id: characterSpellSlots.id,
@@ -367,9 +368,10 @@ export class SpellSlotsService {
           .from(characterSpellSlots)
           .where(eq(characterSpellSlots.characterId, characterId));
         const slotLevel = chooseSpellSlotLevel(spellLevel, {
+          chosen,
           remaining: new Map(slots.map((row) => [row.level, row.totalSlots - row.usedSlots])),
         });
-        const slot = slots.find((row) => row.level === slotLevel);
+        const slot = slots.find((row) => row.level === slotLevel && row.usedSlots < row.totalSlots);
         if (!slot) {
           outcomes.push({ outcome: 'no_slot' });
           continue;

@@ -5,16 +5,22 @@ import { RightSheetLive } from '../RightSheetLive';
 
 import {
   beginSheetCast,
+  cancelSheetCast,
   finishSheetCast,
   resetSheetCastProgress,
 } from '@/services/combat/sheet-cast-progress';
 
 const rightSheetProps = vi.hoisted(() => ({
-  latest: undefined as undefined | { castingSpellId?: string },
+  latest: undefined as
+    | undefined
+    | { castingSpellId?: string; onCastSpell: (spell: unknown) => Promise<void> },
 }));
 
 vi.mock('../RightSheet', () => ({
-  RightSheet: (props: { castingSpellId?: string }) => {
+  RightSheet: (props: {
+    castingSpellId?: string;
+    onCastSpell: (spell: unknown) => Promise<void>;
+  }) => {
     rightSheetProps.latest = props;
     return null;
   },
@@ -48,5 +54,21 @@ describe('RightSheetLive cast state (#2418)', () => {
 
     act(() => finishSheetCast());
     expect(rightSheetProps.latest?.castingSpellId).toBeUndefined();
+  });
+
+  // #2291: the server takes the slot and heals before it asks the DM, so "Cast cancelled. No spell
+  // slot was used." would be false.
+  it.each([
+    ['cure-wounds', 1, false],
+    ['magic-missile', 1, true],
+  ])('in the story, a cast of %s can be cancelled: %#', async (id, level, cancellable) => {
+    let cancelled: boolean | undefined;
+    const handler = vi.fn(async () => {
+      cancelled = cancelSheetCast();
+    });
+    render(<RightSheetLive spellCastHandlerRef={{ current: handler }} />);
+    await act(() => rightSheetProps.latest!.onCastSpell({ id, name: id, level }));
+    expect(handler).toHaveBeenCalledTimes(1);
+    expect(cancelled).toBe(cancellable);
   });
 });
