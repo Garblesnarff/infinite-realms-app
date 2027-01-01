@@ -245,7 +245,7 @@ describe('Table start screens', () => {
     expect(ada).toHaveAttribute('aria-pressed', 'false');
   });
 
-  it('says what "Play as" and "Start over" do, only when both are there (#2354)', () => {
+  it('says what "Play as" and "Start new session" do, only when both are there (#2354)', () => {
     const fan = (played: boolean): React.ReactElement => (
       <HeroFan
         vitals={() => ({ hp: 12, ac: 15 })}
@@ -257,7 +257,7 @@ describe('Table start screens', () => {
       />
     );
     const line =
-      '“Play as One” lets you continue a game in progress. With none, it starts a new one. “Start over” always makes a new game. Your old games are kept.';
+      '“Play as One” lets you continue a game in progress. With none, it starts a new one. “Start new session” always makes a new game. Your old games are kept.';
     const { rerender } = render(fan(true));
     expect(screen.getByText(line)).toBeInTheDocument();
     rerender(fan(false));

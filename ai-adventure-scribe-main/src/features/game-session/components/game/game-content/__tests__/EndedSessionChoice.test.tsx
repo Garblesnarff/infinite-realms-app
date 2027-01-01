@@ -60,22 +60,41 @@ describe('EndedSessionChoice (#1669)', () => {
     });
   });
 
-  it('offers Start new session and Resume session as two separate choices', async () => {
+  it('offers Continue campaign, Resume session, and Start new session as three separate choices', async () => {
     vi.mocked(userDataApi.listResumableSessions).mockResolvedValue(rows);
     renderChoice();
-    expect(screen.getByRole('button', { name: 'Start new session' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Continue campaign' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Resume session' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start new session' })).toBeInTheDocument();
+    expect(
+      screen.getByText(/“Continue campaign” goes on with the story from the last scene\./),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /“Start new session” starts the adventure from scratch as a new game; your old games are kept\./,
+      ),
+    ).toBeInTheDocument();
     await waitFor(() =>
       expect(userDataApi.listResumableSessions).toHaveBeenCalledWith('camp-1', 'char-1'),
     );
   });
 
-  it('Start new session goes to the game with the continue flag and creates nothing here', async () => {
+  it('Continue campaign goes to the game with the continue flag and creates nothing here', async () => {
+    vi.mocked(userDataApi.listResumableSessions).mockResolvedValue(rows);
+    renderChoice({ starterCampaignId: 'starter-1' });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue campaign' }));
+    expect(navigate).toHaveBeenCalledWith(
+      '/app/game/camp-1?character=char-1&continue=1&starterCampaign=starter-1',
+    );
+    expect(userDataApi.resumeSession).not.toHaveBeenCalled();
+  });
+
+  it('Start new session goes to the game with new=true to start from scratch', async () => {
     vi.mocked(userDataApi.listResumableSessions).mockResolvedValue(rows);
     renderChoice({ starterCampaignId: 'starter-1' });
     fireEvent.click(screen.getByRole('button', { name: 'Start new session' }));
     expect(navigate).toHaveBeenCalledWith(
-      '/app/game/camp-1?character=char-1&continue=1&starterCampaign=starter-1',
+      '/app/game/camp-1?character=char-1&new=true&starterCampaign=starter-1',
     );
     expect(userDataApi.resumeSession).not.toHaveBeenCalled();
   });
@@ -161,6 +180,7 @@ describe('EndedSessionChoice (#1669)', () => {
     renderChoice();
     expect(await screen.findByText(/^We could not load this hero’s sessions\./)).toBeVisible();
     expect(screen.queryByText(/Internal Server Error/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Continue campaign' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Start new session' })).toBeEnabled();
   });
 
@@ -169,6 +189,7 @@ describe('EndedSessionChoice (#1669)', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       'This link has no hero. Pick a hero first.',
     );
+    expect(screen.queryByRole('button', { name: 'Continue campaign' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Start new session' })).not.toBeInTheDocument();
     expect(userDataApi.listResumableSessions).not.toHaveBeenCalled();
   });

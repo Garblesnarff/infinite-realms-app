@@ -211,11 +211,11 @@ describe.each(entryPoints)('#2118 continue or start over: $entry', ({ open }) =>
     expect(heroPosts()).toHaveLength(0);
   });
 
-  it('Start over makes exactly one new game on a double click', async () => {
+  it('Start new session makes exactly one new game on a double click', async () => {
     serve('standing');
     press(await open());
     await ask();
-    const startOver = screen.getByRole('button', { name: 'Start over' });
+    const startOver = screen.getByRole('button', { name: 'Start new session' });
     act(() => {
       startOver.click();
       startOver.click();
@@ -297,11 +297,11 @@ describe.each(entryPoints)('#2118 continue or start over: $entry', ({ open }) =>
     },
   );
 
-  it('offers Start over beside the picker when two games are living', async () => {
+  it('offers Start new session beside the picker when two games are living', async () => {
     serve('standing', 'standing');
     press(await open());
     await screen.findByRole('dialog', { name: 'Choose a saved playthrough' });
-    fireEvent.click(screen.getByRole('button', { name: 'Start over' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start new session' }));
     expect(await gamePage()).toHaveTextContent('character=char-new');
     expect(heroPosts()).toHaveLength(1);
   });

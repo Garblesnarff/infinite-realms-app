@@ -10,10 +10,12 @@ import { UserDataApiRequestError, userDataApi } from '@/services/user-data-api';
  * when a game link has no active session but the hero has sessions that can be resumed, when an
  * ended session is opened by its link, and on the premade path after End session.
  *
- * - Start new session: a new session in this adventure, the scene carried over (the same
+ * - Continue campaign: a new session in this adventure, the scene carried over (the same
  *   continuation as before; the URL flag `continue=1` tells the game load to skip this choice).
  * - Resume session: a list of this hero's resumable sessions, newest first. Choosing one resumes
  *   it. With none, Resume is disabled and says why.
+ * - Start new session: starts the adventure from scratch as a new game (`new=true`), keeping old
+ *   games.
  */
 
 type ResumableRow = {
@@ -24,7 +26,7 @@ type ResumableRow = {
 };
 
 const LIST_FAILED =
-  'We could not load this hero’s sessions. Reload the page to see them, or start a new session.';
+  'We could not load this hero’s sessions. Reload the page to see them, continue the campaign, or start a new session.';
 const RESUME_FAILED = 'We could not open that session. Please try again.';
 
 /** Why the server refuses to resume a session (409). It is written for the player. */
@@ -85,12 +87,23 @@ export function EndedSessionChoice({
     };
   }, [campaignId, characterId]);
 
-  function startNew(): void {
+  function continueCampaign(): void {
     if (!campaignId || !characterId) {
       setError(MISSING_HERO);
       return;
     }
     const params = new URLSearchParams({ character: characterId, continue: '1' });
+    if (starterCampaignId) params.set('starterCampaign', starterCampaignId);
+    setError(null);
+    navigate(`/app/game/${campaignId}?${params.toString()}`);
+  }
+
+  function startNewSession(): void {
+    if (!campaignId || !characterId) {
+      setError(MISSING_HERO);
+      return;
+    }
+    const params = new URLSearchParams({ character: characterId, new: 'true' });
     if (starterCampaignId) params.set('starterCampaign', starterCampaignId);
     setError(null);
     navigate(`/app/game/${campaignId}?${params.toString()}`);
@@ -127,8 +140,9 @@ export function EndedSessionChoice({
       <div className="max-w-xl space-y-2">
         <h1 className="ir-display text-[24px] text-infinite-gold-light">Choose how to continue</h1>
         <p className="text-muted-foreground">
-          “Start new session” continues this adventure from the current scene. “Resume session”
-          reopens a previous session with its full story.
+          “Continue campaign” goes on with the story from the last scene. “Resume session” reopens a
+          previous session with its full story. “Start new session” starts the adventure from
+          scratch as a new game; your old games are kept.
         </p>
       </div>
 
@@ -141,11 +155,11 @@ export function EndedSessionChoice({
           <Button
             type="button"
             variant="outline"
-            onClick={startNew}
+            onClick={continueCampaign}
             disabled={busy !== null}
             className="min-h-11 w-full"
           >
-            Start new session
+            Continue campaign
           </Button>
           <Button
             type="button"
@@ -155,6 +169,15 @@ export function EndedSessionChoice({
             className="min-h-11 w-full"
           >
             Resume session
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={startNewSession}
+            disabled={busy !== null}
+            className="min-h-11 w-full"
+          >
+            Start new session
           </Button>
           {resumeReason && <p className="text-sm text-muted-foreground">{resumeReason}</p>}
         </div>

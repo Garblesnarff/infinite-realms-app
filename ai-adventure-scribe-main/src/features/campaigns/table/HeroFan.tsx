@@ -19,11 +19,11 @@ export const heroCountLine = (count: number, how: 'tap' | 'choose'): string => {
   return `${word} ready-made heroes. Tap a card to look at it.`;
 };
 
-/** #2354: "Play as" and "Start over" stand side by side after a first game. */
+/** #2354: "Play as" and "Start new session" stand side by side after a first game. */
 export const PlayOrStartOver: React.FC<{ playName: string }> = ({ playName }) => (
   <p className="mt-2 text-sm">
     “Play as {playName}” lets you continue a game in progress. With none, it starts a new one.
-    “Start over” always makes a new game. Your old games are kept.
+    “Start new session” always makes a new game. Your old games are kept.
   </p>
 );
 
@@ -176,7 +176,7 @@ export const HeroFan: React.FC<{
             disabled={disabled || !nameCheck.ok}
             onClick={() => onPlay(selected, true, chosenName)}
           >
-            Start over from the beginning
+            Start new session
           </button>
         )}
         {signedIn && canStartFresh?.(selected) && <PlayOrStartOver playName={playName} />}

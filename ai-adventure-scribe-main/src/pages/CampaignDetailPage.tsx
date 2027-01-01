@@ -217,7 +217,7 @@ const HeroCard: React.FC<HeroCardProps> = ({
             disabled={startDisabled || !nameOk}
             className="w-full"
           >
-            Start over from the beginning
+            Start new session
           </Button>
         )}
         {signedIn && canStartFresh && <PlayOrStartOver playName={playName} />}
@@ -1005,7 +1005,8 @@ const CampaignDetailPage: React.FC = () => {
           <DialogHeader className="px-10 sm:pl-0">
             <DialogTitle>Choose a saved playthrough</DialogTitle>
             <DialogDescription>
-              You have more than one saved game with this hero. Choose which one to continue.
+              You have more than one saved game with this hero. Choose which one to continue, or
+              start a new session. Your old games are kept.
             </DialogDescription>
           </DialogHeader>
           {choices ? (
@@ -1017,7 +1018,7 @@ const CampaignDetailPage: React.FC = () => {
                 className="min-h-11 shrink-0"
                 onClick={startOver}
               >
-                Start over
+                Start new session
               </Button>
             </>
           ) : null}

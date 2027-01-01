@@ -58,8 +58,8 @@ export const ContinueOrStartOverDialog: React.FC<{
         <DialogHeader className="px-10 sm:pl-0">
           <DialogTitle>{shown?.row.name} has a game in progress</DialogTitle>
           <DialogDescription>
-            {lastPlayedSentence(shown?.row.lastPlayedAt ?? null)} Start over makes a new game. Your
-            old game is kept.
+            {lastPlayedSentence(shown?.row.lastPlayedAt ?? null)} “Start new session” makes a new
+            game. Your old game is kept.
           </DialogDescription>
         </DialogHeader>
         <div className={SAVED_GAME_CHOICES}>
@@ -77,7 +77,7 @@ export const ContinueOrStartOverDialog: React.FC<{
             className="min-h-11 shrink-0"
             onClick={onStartOver}
           >
-            Start over
+            Start new session
           </Button>
         </div>
       </DialogContent>

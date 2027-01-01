@@ -124,7 +124,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
       ? 'View the ending'
       : resumeOffReason
         ? 'Open active session'
-        : 'Start new session';
+        : 'Continue campaign';
   const buttonVariant = isResumable ? 'default' : 'outline';
   const helperText = isResumable
     ? 'Resume where you left off'
@@ -132,7 +132,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
       ? 'See how this adventure ended'
       : resumeOffReason
         ? null
-        : 'The story goes on in a new session';
+        : 'The story goes on from the last scene';
   // #1669: an ended session the hero can resume is offered two different things.
   const twoChoices = Boolean(canResume && onResume && session.status === 'completed');
 
@@ -198,7 +198,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
                 variant="outline"
                 className="min-h-11 w-full md:w-44"
               >
-                {continuing ? 'Starting...' : 'Start new session'}
+                {continuing ? 'Starting...' : 'Continue campaign'}
               </Button>
               <Button
                 onClick={() => onResume?.(session)}
@@ -208,8 +208,8 @@ const SessionCard: React.FC<SessionCardProps> = ({
                 {resuming ? 'Resuming...' : 'Resume session'}
               </Button>
               <p className="text-xs text-muted-foreground text-center md:text-right">
-                Start new keeps the scene in a new session. Resume reopens this one with its chat
-                and story.
+                Continue campaign goes on from the last scene. Resume reopens this session with its
+                chat and story.
               </p>
             </>
           ) : (

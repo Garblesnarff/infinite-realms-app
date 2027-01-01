@@ -799,9 +799,7 @@ describe('CampaignDetailPage heroes (#89)', () => {
     ]);
     state.listCampaigns.mockResolvedValue([{ name: state.campaign.title, id: 'camp9' }]);
     renderPage();
-    expect(
-      await screen.findByRole('button', { name: 'Start over from the beginning' }),
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Start new session' })).toBeInTheDocument();
     fireEvent.click(screen.getByText('Play as Bram'));
     // #2118: a living game is asked about before it opens.
     fireEvent.click(await screen.findByRole('button', { name: 'Continue your game' }));
@@ -831,7 +829,7 @@ describe('CampaignDetailPage heroes (#89)', () => {
       id === 'finished-session' ? { summary: 'The feast ends; the guests go home.' } : null,
     );
     renderPage();
-    await screen.findByRole('button', { name: 'Start over from the beginning' });
+    await screen.findByRole('button', { name: 'Start new session' });
     fireEvent.click(screen.getByText('Play as Bram'));
     expect(await screen.findByText('game page')).toBeInTheDocument();
     expect(state.fetchSessionCompletionState).toHaveBeenCalledWith('finished-session');
@@ -859,7 +857,7 @@ describe('CampaignDetailPage heroes (#89)', () => {
     ]);
     state.fetchSessionCompletionState.mockResolvedValue(null);
     renderPage();
-    await screen.findByRole('button', { name: 'Start over from the beginning' });
+    await screen.findByRole('button', { name: 'Start new session' });
     fireEvent.click(screen.getByText('Play as Bram'));
     // #2118: a living game is asked about before it opens.
     fireEvent.click(await screen.findByRole('button', { name: 'Continue your game' }));
@@ -1097,9 +1095,7 @@ describe('CampaignDetailPage heroes (#89)', () => {
     state.templates = [template()];
     renderPage();
     await waitFor(() => expect(state.listCampaigns).toHaveBeenCalledTimes(1));
-    expect(
-      screen.queryByRole('button', { name: 'Start over from the beginning' }),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start new session' })).not.toBeInTheDocument();
     expect(state.resolveOrCreate).not.toHaveBeenCalled();
     expect(state.listSessions).not.toHaveBeenCalled();
   });
@@ -1118,7 +1114,7 @@ describe('CampaignDetailPage heroes (#89)', () => {
       },
     ]);
     renderPage();
-    const startOver = await screen.findByRole('button', { name: 'Start over from the beginning' });
+    const startOver = await screen.findByRole('button', { name: 'Start new session' });
     expect(state.listSessions).toHaveBeenCalledTimes(1);
     fireEvent.click(startOver);
     expect(await screen.findByText('game page')).toBeInTheDocument();

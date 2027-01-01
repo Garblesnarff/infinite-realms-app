@@ -35,14 +35,14 @@ describe('SessionCard: a finished one-shot shows its ending (#1856)', () => {
       />,
     );
 
-    expect(screen.queryByRole('button', { name: 'Start new session' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Continue campaign' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'View the ending' }));
     expect(onViewEnding).toHaveBeenCalledTimes(1);
     expect(onViewEnding).toHaveBeenCalledWith(finished);
     expect(onContinue).not.toHaveBeenCalled();
   });
 
-  it('keeps Start new session for a completed session of a campaign that is not a one-shot', () => {
+  it('keeps Continue campaign for a completed session of a campaign that is not a one-shot', () => {
     const onContinue = vi.fn();
     const onViewEnding = vi.fn();
     render(
@@ -56,7 +56,7 @@ describe('SessionCard: a finished one-shot shows its ending (#1856)', () => {
     );
 
     expect(screen.queryByRole('button', { name: 'View the ending' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Start new session' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue campaign' }));
     expect(onContinue).toHaveBeenCalledTimes(1);
     expect(onViewEnding).not.toHaveBeenCalled();
   });

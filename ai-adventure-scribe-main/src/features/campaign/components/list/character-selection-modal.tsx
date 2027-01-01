@@ -282,7 +282,8 @@ const CharacterSelectionModal: React.FC<CharacterSelectionModalProps> = ({
           <DialogHeader className="px-10 sm:pl-0">
             <DialogTitle>Choose a saved playthrough</DialogTitle>
             <DialogDescription>
-              You have more than one saved game with this hero. Choose which one to continue.
+              You have more than one saved game with this hero. Choose which one to continue, or
+              start a new session. Your old games are kept.
             </DialogDescription>
           </DialogHeader>
           {playthroughChoices ? (
@@ -294,7 +295,7 @@ const CharacterSelectionModal: React.FC<CharacterSelectionModalProps> = ({
                 className="min-h-11 shrink-0"
                 onClick={startOver}
               >
-                Start over
+                Start new session
               </Button>
             </>
           ) : null}
