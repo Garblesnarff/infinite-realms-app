@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file. See [Conventional Commits](https://www.conventionalcommits.org/) for commit guidelines.
 
+## [0.73.0](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.72.1...v0.73.0) (2027-01-01)
+
+
+### Features
+
+* **story:** a healing spell outside a fight heals ([#2291](https://github.com/Garblesnarff/infinite-realms-app/issues/2291)) ([1b6e51c](https://github.com/Garblesnarff/infinite-realms-app/commit/1b6e51c895177f6477068307e4d15b8eba242a2e))
+
+
+### Bug Fixes
+
+* **combat:** a dead creature cannot act, and healing the dead costs nothing ([#2253](https://github.com/Garblesnarff/infinite-realms-app/issues/2253), [#2306](https://github.com/Garblesnarff/infinite-realms-app/issues/2306)) ([7cbf5d8](https://github.com/Garblesnarff/infinite-realms-app/commit/7cbf5d892bd99cb5c8d74afdcff69c68e55fa6f6))
+* **combat:** the shove line says that the creature stays ([#2236](https://github.com/Garblesnarff/infinite-realms-app/issues/2236)) ([bf62779](https://github.com/Garblesnarff/infinite-realms-app/commit/bf6277976a980ac2b8806d85e5725720648c10f3))
+
 ## [0.72.1](https://github.com/Garblesnarff/infinite-realms-app/compare/v0.72.0...v0.72.1) (2026-12-29)
 
 
