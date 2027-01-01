@@ -263,7 +263,13 @@ const ON_THE_BOOKS: ReadonlySet<string> = new Set([
   'paused',
 ]);
 
-/** The plan a subscription gives. Only an active one is paid; `pricePlan` is what its price would give. */
+/**
+ * Statuses that keep Legend access (#2312): active, plus past_due while Stripe retries a failed
+ * card. When Stripe gives up (unpaid or canceled), Legend ends.
+ */
+const PAID_SUBSCRIPTION_STATUSES: ReadonlySet<string> = new Set(['active', 'past_due']);
+
+/** The plan a subscription gives. Active and past_due are paid; `pricePlan` is what its price would give. */
 function planOf(subscription: Stripe.Subscription): {
   plan: string;
   pricePlan: string;
@@ -271,10 +277,18 @@ function planOf(subscription: Stripe.Subscription): {
 } {
   const priceId = subscription.items.data[0]?.price.id;
   const pricePlan = getPlanFromPriceId(priceId);
-  return { plan: subscription.status === 'active' ? pricePlan : 'free', pricePlan, priceId };
+  return {
+    plan: PAID_SUBSCRIPTION_STATUSES.has(subscription.status) ? pricePlan : 'free',
+    pricePlan,
+    priceId,
+  };
 }
 
 const isPaid = (subscription: Stripe.Subscription): boolean => planOf(subscription).plan !== 'free';
+
+const findBestPaid = (subscriptions: Stripe.Subscription[]): Stripe.Subscription | undefined =>
+  subscriptions.find((subscription) => subscription.status === 'active' && isPaid(subscription)) ??
+  subscriptions.find(isPaid);
 
 /** Somebody pays and no users row takes the plan. The throw undoes the claim, so Stripe sends it again. */
 function raisePaidWithNoRow(fields: Record<string, unknown>): never {
@@ -307,8 +321,8 @@ const writeSubscription =
   };
 
 /**
- * The subscription the row must hold: the paid one, then the one it holds, then any on the books.
- * With two paid ones the row keeps the one it holds.
+ * The subscription the row must hold: an active paid one first, then a past_due paid one, then
+ * any on the books. With two active paid ones the row keeps the one it holds.
  */
 function chooseSubscription(
   heldId: string | null,
@@ -319,6 +333,7 @@ function chooseSubscription(
     ...subscriptions.filter((subscription) => subscription.id !== heldId),
   ];
   return (
+    heldFirst.find((subscription) => subscription.status === 'active' && isPaid(subscription)) ??
     heldFirst.find(isPaid) ??
     heldFirst.find((subscription) => ON_THE_BOOKS.has(subscription.status))
   );
@@ -977,7 +992,7 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
             const heldId = row?.stripe_subscription_id ?? null;
             const next =
               row && row.plan !== 'tester' && (heldId === null || heldId === subscription.id)
-                ? (await listSubscriptions(stripeClient, customerId)).find(isPaid)
+                ? findBestPaid(await listSubscriptions(stripeClient, customerId))
                 : undefined;
 
             // Else downgrade user to free, but not when the row holds another subscription.
@@ -1157,11 +1172,20 @@ export const billingRoutes = new Elysia({ prefix: '/v1/billing' })
                 status: subscription.status,
                 priceId,
               });
-              // Another subscription that is paid takes over from the one that is not.
-              const other = (await listSubscriptions(stripeClient, owner.customerId)).find(isPaid);
+              // Another subscription that is paid takes over from the one that is not active.
+              const other = findBestPaid(
+                (await listSubscriptions(stripeClient, owner.customerId)).filter(
+                  (sub) => sub.id !== subscription.id,
+                ),
+              );
               write = other
                 ? writeSubscription(owner.row, owner.customerId, other)
-                : releaseDispute(owner.row.id, owner.subscriptionId, 'free', subscription.status);
+                : releaseDispute(
+                    owner.row.id,
+                    owner.subscriptionId,
+                    planOf(subscription).plan,
+                    subscription.status,
+                  );
               break;
             }
             write = releaseDispute(owner.row.id, owner.subscriptionId, plan, 'active');

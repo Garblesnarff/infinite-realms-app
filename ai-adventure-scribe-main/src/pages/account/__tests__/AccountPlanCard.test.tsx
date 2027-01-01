@@ -44,4 +44,30 @@ describe('AccountPlanCard (#2415)', () => {
     expect(screen.queryByRole('button', { name: /Upgrade/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Manage Subscription/ })).not.toBeInTheDocument();
   });
+
+  it('keeps Legend when past_due and shows one plain sentence with Update your card (#2312)', () => {
+    const onManageSubscription = vi.fn();
+    render(
+      <AccountPlanCard
+        isPro
+        subscription={{
+          plan: 'pro',
+          status: 'past_due',
+          subscriptionId: 'sub_past_due',
+          stripeCustomerId: 'cus_123',
+        }}
+        loading={false}
+        upgradePriceLabel="$15/month"
+        onUpgrade={vi.fn()}
+        onManageSubscription={onManageSubscription}
+      />,
+    );
+
+    expect(screen.getByText('Legend Tier')).toBeInTheDocument();
+    expect(screen.getByText('Payment past due')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Your last payment failed; update your card to keep Legend.',
+    );
+    expect(screen.getByRole('button', { name: 'Update your card' })).toBeEnabled();
+  });
 });

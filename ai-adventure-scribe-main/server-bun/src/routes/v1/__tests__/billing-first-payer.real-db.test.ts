@@ -445,14 +445,14 @@ describeWithDb('billing before the first stranger pays (#2312)', () => {
     expect(await row(id)).toEqual({ plan: 'pro', cus, sub: sub.id, status: 'active' });
   });
 
-  test('item 8: an old "active" that arrives after the card failed does not give Legend', async () => {
+  test('item 8: an old "active" that arrives after the card failed keeps past_due status (#2312)', async () => {
     const old = subscribe('', 'active');
-    const { id, cus } = await addUser({ sub: old.id, status: 'past_due' });
+    const { id, cus } = await addUser({ plan: 'pro', sub: old.id, status: 'past_due' });
     subscribe(cus, 'past_due', { id: old.id });
 
     await deliver('customer.subscription.updated', { ...old, customer: cus });
 
-    expect(await row(id)).toEqual({ plan: 'free', cus, sub: old.id, status: 'past_due' });
+    expect(await row(id)).toEqual({ plan: 'pro', cus, sub: old.id, status: 'past_due' });
   });
 
   test('item 8: a payment_failed that arrives after the payment leaves "active"', async () => {
@@ -465,7 +465,8 @@ describeWithDb('billing before the first stranger pays (#2312)', () => {
     expect(await row(id)).toEqual({ plan: 'pro', cus, sub: sub.id, status: 'active' });
   });
 
-  test('item 8: a failed renewal stops Legend, the recovered payment gives it back', async () => {
+  test('item 8: a failed renewal keeps Legend while Stripe retries, and loses it when Stripe gives up (#2312)', async () => {
+    // Path A: Stripe retries (past_due -> keeps Legend), then recovers (active).
     const { id, cus } = await addUser();
     const sub = subscribe(cus, 'active');
     await deliver('checkout.session.completed', paidSession(id, sub));
@@ -473,10 +474,36 @@ describeWithDb('billing before the first stranger pays (#2312)', () => {
     const failed = subscribe(cus, 'past_due', { id: sub.id });
     await deliver('invoice.payment_failed', failedInvoice(failed));
     await deliver('customer.subscription.updated', failed);
-    expect(await row(id)).toEqual({ plan: 'free', cus, sub: sub.id, status: 'past_due' });
+    expect(await row(id)).toEqual({ plan: 'pro', cus, sub: sub.id, status: 'past_due' });
 
     await deliver('customer.subscription.updated', subscribe(cus, 'active', { id: sub.id }));
     expect(await row(id)).toEqual({ plan: 'pro', cus, sub: sub.id, status: 'active' });
+
+    // Path B: Stripe gives up via status "unpaid" -> loses Legend.
+    const unpaid = subscribe(cus, 'unpaid', { id: sub.id });
+    await deliver('customer.subscription.updated', unpaid);
+    expect(await row(id)).toEqual({ plan: 'free', cus, sub: sub.id, status: 'unpaid' });
+
+    // Path C: Stripe gives up by canceling the subscription (customer.subscription.deleted) -> loses Legend.
+    const second = await addUser();
+    const sub2 = subscribe(second.cus, 'active');
+    await deliver('checkout.session.completed', paidSession(second.id, sub2));
+    const failed2 = subscribe(second.cus, 'past_due', { id: sub2.id });
+    await deliver('invoice.payment_failed', failedInvoice(failed2));
+    expect(await row(second.id)).toEqual({
+      plan: 'pro',
+      cus: second.cus,
+      sub: sub2.id,
+      status: 'past_due',
+    });
+    const canceled2 = subscribe(second.cus, 'canceled', { id: sub2.id });
+    await deliver('customer.subscription.deleted', canceled2);
+    expect(await row(second.id)).toEqual({
+      plan: 'free',
+      cus: second.cus,
+      sub: null,
+      status: 'canceled',
+    });
   });
 
   test('item 8: Stripe is not reachable: the plan stays as it is, and the retry is asked for', async () => {
@@ -569,8 +596,14 @@ describeWithDb('billing before the first stranger pays (#2312)', () => {
       const reply = await upgrade(id);
 
       expect([status, extra, reply.status, reply.body.code]).toEqual([status, extra, http, code]);
-      // Only an active subscription gives Legend.
-      expect(await row(id)).toEqual({ plan: 'free', cus, sub: stored && sub.id, status: stored });
+      // Active and past_due keep Legend while Stripe retries; unpaid and everything else is free (#2312).
+      const expectedPlan = status === 'past_due' ? 'pro' : 'free';
+      expect(await row(id)).toEqual({
+        plan: expectedPlan,
+        cus,
+        sub: stored && sub.id,
+        status: stored,
+      });
     }
   });
 
