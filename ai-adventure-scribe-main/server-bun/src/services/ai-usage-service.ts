@@ -20,19 +20,18 @@ import { QuotaUnavailableError } from '../lib/quota-errors.js';
 
 export type UsageType = 'llm' | 'llm_system' | 'image' | 'voice';
 
-/** One voice quota unit is this many characters. A 100-character line costs 1. */
-export const VOICE_CHARS_PER_UNIT = 100;
+/** One voice quota unit is one character (#2328). */
+export const VOICE_CHARS_PER_UNIT = 1;
 
-/** Monthly voice caps, in quota units (not characters, not calls). One unit is
- * VOICE_CHARS_PER_UNIT characters (#58). pro (Legend) 540 units = 54,000
- * characters = 60 premium minutes a month. tester and enterprise keep their
- * old daily caps scaled ×30, so their monthly spend ceiling is unchanged.
- * Free voice stays 0 (#2178).
+/** Monthly voice caps, in characters (1 unit = 1 character, #2328).
+ * pro (Legend): 54,000 characters = 60 premium minutes a month (#58).
+ * tester (600,000) and enterprise (6,000,000) keep their existing monthly
+ * character ceilings unchanged. Free voice stays 0 (#2178).
  */
 const VOICE_MONTHLY_UNIT_LIMITS = {
   pro: (PREMIUM_VOICE_MINUTES_A_MONTH * VOICE_CHARS_PER_MINUTE) / VOICE_CHARS_PER_UNIT,
-  tester: 6000,
-  enterprise: 60000,
+  tester: 600_000,
+  enterprise: 6_000_000,
 } as const;
 
 /** ElevenLabs Flash/Turbo list price. cost_usd = characters * this / 1000. */
@@ -208,13 +207,13 @@ export class AIUsageService {
       // llm: User-initiated chat messages (15/day, #2510)
       // llm_system: Background tasks like memory extraction, world building (500/day - generous for side effects)
       // image 1/day (#2510). voice 0: ElevenLabs is off; browser/Kokoro only (#2178).
-      // Voice limits are in units of VOICE_CHARS_PER_UNIT characters (ceil(chars / 100) per call).
+      // Voice limits are in characters (1 unit = 1 character, #2328).
       daily: { llm: STORY_TURNS_A_DAY.free, llm_system: 500, image: PICTURES_A_DAY.free },
       monthly: { voice: 0 },
     },
     pro: {
-      // Legend (#2510): 40 messages, 2 images a day; 540 voice units
-      // (54,000 premium-voice characters = 60 minutes) a month (#58).
+      // Legend (#2510): 40 messages, 2 images a day; 54,000 premium-voice
+      // characters (60 minutes) a month (#58, #2328).
       daily: {
         llm: STORY_TURNS_A_DAY.pro,
         llm_system: 1000,

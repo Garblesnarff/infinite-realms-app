@@ -57,7 +57,7 @@ mock.module('../../../services/ai-usage-service.js', () => ({
     refundQuota: async () => {},
   },
   elevenLabsCharacterCostUsd: (characters: number) => (characters * 0.05) / 1000,
-  voiceQuotaUnits: (characters: number) => Math.ceil(characters / 100),
+  voiceQuotaUnits: (characters: number) => Math.max(0, Math.floor(characters)),
 }));
 
 const { createTtsRoutes } = await import('../tts.js');

@@ -36,12 +36,12 @@ mock.module('../../../services/ai-usage-service.js', () => ({
   AIUsageService: {
     checkQuotaAndConsume: async () => ({ allowed: true }),
     assertUsageStoreAvailable: async () => {},
-    getQuotaStatus: async () => ({ remaining: 1000 }),
+    getQuotaStatus: async () => ({ remaining: 54_000 }),
     recordProviderUsage: async () => {},
     refundQuota: async () => {},
   },
   elevenLabsCharacterCostUsd: (characters: number) => (characters * 0.05) / 1000,
-  voiceQuotaUnits: (characters: number) => Math.ceil(characters / 100),
+  voiceQuotaUnits: (characters: number) => Math.max(0, Math.floor(characters)),
 }));
 
 // #1344: the handlers re-resolve the plan strictly; the auth stub's
@@ -89,7 +89,7 @@ const app = new Elysia().use(
     }) as unknown as TtsRouteOptions['rateLimit'],
     usageService: {
       assertUsageStoreAvailable: async () => {},
-      getQuotaStatus: async () => ({ remaining: 1000 }),
+      getQuotaStatus: async () => ({ remaining: 54_000 }),
       checkQuotaAndConsume: async (
         opts: Parameters<TtsUsageService['checkQuotaAndConsume']>[0],
       ) => {
@@ -146,13 +146,13 @@ function speak(token: string, text: string, sessionId?: string): Request {
 }
 
 describe('POST /v1/ai-proxy/voice usage', () => {
-  it('consumes ceil(chars/100) units and records the character price', async () => {
+  it('consumes exact character length and records the character price (#2328)', async () => {
     const text = 'a'.repeat(101);
     const response = await app.handle(speak('tts-cost-user', text));
 
     expect(response.status).toBe(200);
     expect(quotaConsumes).toEqual([
-      expect.objectContaining({ userId: 'tts-cost-user', plan: 'pro', type: 'voice', units: 2 }),
+      expect.objectContaining({ userId: 'tts-cost-user', plan: 'pro', type: 'voice', units: 101 }),
     ]);
     expect(providerUsage).toEqual([
       expect.objectContaining({
@@ -247,10 +247,20 @@ describe('POST /v1/ai-proxy/voice usage', () => {
     // the same units. Net charge: zero. (#2676 step 2b's "charged only after
     // a usable clip" holds as a net effect, not as call order.)
     expect(quotaConsumes).toEqual([
-      expect.objectContaining({ userId: 'tts-fail-user', plan: 'pro', type: 'voice', units: 1 }),
+      expect.objectContaining({
+        userId: 'tts-fail-user',
+        plan: 'pro',
+        type: 'voice',
+        units: 'The lantern flickers.'.length,
+      }),
     ]);
     expect(quotaRefunds).toEqual([
-      expect.objectContaining({ userId: 'tts-fail-user', plan: 'pro', type: 'voice', units: 1 }),
+      expect.objectContaining({
+        userId: 'tts-fail-user',
+        plan: 'pro',
+        type: 'voice',
+        units: 'The lantern flickers.'.length,
+      }),
     ]);
     expect(providerUsage).toEqual([]);
   });

@@ -35,12 +35,12 @@ mock.module('../../../services/ai-usage-service.js', () => ({
   AIUsageService: {
     checkQuotaAndConsume: async () => ({ allowed: true }),
     assertUsageStoreAvailable: async () => {},
-    getQuotaStatus: async () => ({ remaining: 1000 }),
+    getQuotaStatus: async () => ({ remaining: 54_000 }),
     recordProviderUsage: async () => {},
     refundQuota: async () => {},
   },
   elevenLabsCharacterCostUsd: (characters: number) => (characters * 0.05) / 1000,
-  voiceQuotaUnits: (characters: number) => Math.ceil(characters / 100),
+  voiceQuotaUnits: (characters: number) => Math.max(0, Math.floor(characters)),
 }));
 
 const { createTtsRoutes } = await import('../tts.js');
@@ -172,7 +172,7 @@ describe('voice synthesis provider', () => {
         userId: 'tts-provider-user',
         plan: 'pro',
         type: 'voice',
-        units: 2,
+        units: 101,
       }),
     ]);
     expect(providerUsage).toEqual([

@@ -34,8 +34,8 @@ describe('AIUsageService tester plan quotas (#2474)', () => {
       llm_system: 5000,
       image: 50,
     });
-    expect((await limitsFor('tester')).monthly.voice).toBe(6000);
-    expect((await limitsFor('pro')).monthly.voice).toBe(540);
+    expect((await limitsFor('tester')).monthly.voice).toBe(600_000);
+    expect((await limitsFor('pro')).monthly.voice).toBe(54_000);
   });
 
   it('matches the plan name case-insensitively, like every other plan', async () => {

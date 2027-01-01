@@ -166,7 +166,7 @@ describeWithDb('a premium clip that never finishes (#1941)', () => {
     const client = new AbortController();
     const reader = (await speak(user, client.signal)).body!.getReader();
     expect((await reader.read()).value?.byteLength).toBe(64);
-    expect(await paid(user)).toBe(3);
+    expect(await paid(user)).toBe(220);
     await sleep(50);
 
     laterBy(10_000);
@@ -174,7 +174,7 @@ describeWithDb('a premium clip that never finishes (#1941)', () => {
     await until(async () => (await paid(user)) === 0);
     await until(() => callsCutOff === 1);
     await sleep(100);
-    expect(await units(user)).toEqual([3, -3]);
+    expect(await units(user)).toEqual([220, -220]);
   });
 
   test('the provider goes away in the middle: no charge, and the client sees a broken clip', async () => {
@@ -188,7 +188,7 @@ describeWithDb('a premium clip that never finishes (#1941)', () => {
     await expect(response.arrayBuffer()).rejects.toThrow();
     await until(async () => (await paid(user)) === 0);
     await sleep(50);
-    expect(await units(user)).toEqual([3, -3]);
+    expect(await units(user)).toEqual([220, -220]);
   });
 
   test('the headers come late and no audio follows: the two waits count as one', async () => {
@@ -202,7 +202,7 @@ describeWithDb('a premium clip that never finishes (#1941)', () => {
     laterBy(5_000);
     client.abort();
     await until(async () => (await paid(user)) === 0);
-    expect(await units(user)).toEqual([3, -3]);
+    expect(await units(user)).toEqual([220, -220]);
   });
 
   test('a player who stops before the first audio of a healthy call still pays, as before', async () => {
@@ -215,7 +215,7 @@ describeWithDb('a premium clip that never finishes (#1941)', () => {
     client.abort();
     await until(() => callsCutOff === 1);
     await sleep(100);
-    expect(await units(user)).toEqual([3]);
+    expect(await units(user)).toEqual([220]);
   });
 
   test.each([false, true])('a 200 with no audio in it (no body: %p): no charge', async (noBody) => {
@@ -225,7 +225,7 @@ describeWithDb('a premium clip that never finishes (#1941)', () => {
     const response = await speak(user);
     expect((await response.arrayBuffer()).byteLength).toBe(0);
     await until(async () => (await paid(user)) === 0);
-    expect(await units(user)).toEqual([3, -3]);
+    expect(await units(user)).toEqual([220, -220]);
   });
 
   test('a clip that drips for a minute until the client gives up: no charge', async () => {
@@ -247,7 +247,7 @@ describeWithDb('a premium clip that never finishes (#1941)', () => {
     await sleep(30);
     client.abort();
     await until(async () => (await paid(user)) === 0);
-    expect(await units(user)).toEqual([3, -3]);
+    expect(await units(user)).toEqual([220, -220]);
   });
 
   test('a clip that comes in full is paid once, also with pauses in it', async () => {
@@ -261,7 +261,7 @@ describeWithDb('a premium clip that never finishes (#1941)', () => {
     const response = await speak(user);
     expect((await response.arrayBuffer()).byteLength).toBe(128);
     await sleep(100);
-    expect(await units(user)).toEqual([3]);
+    expect(await units(user)).toEqual([220]);
   });
 
   test('a player who stops a clip that is coming still pays for it, as before', async () => {
@@ -273,7 +273,7 @@ describeWithDb('a premium clip that never finishes (#1941)', () => {
     client.abort();
     await until(() => callsCutOff === 1);
     await sleep(100);
-    expect(await units(user)).toEqual([3]);
+    expect(await units(user)).toEqual([220]);
   });
 
   test('a client that does not read, waits a minute and leaves still pays', async () => {
@@ -289,6 +289,6 @@ describeWithDb('a premium clip that never finishes (#1941)', () => {
     client.abort();
     await until(() => callsCutOff === 1);
     await sleep(100);
-    expect(await units(user)).toEqual([3]);
+    expect(await units(user)).toEqual([220]);
   });
 });

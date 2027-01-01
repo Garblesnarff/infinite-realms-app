@@ -68,12 +68,12 @@ mock.module('../../../services/ai-usage-service.js', () => ({
   AIUsageService: {
     checkQuotaAndConsume: async () => ({ allowed: true, periodStart: '2026-01-01' }),
     assertUsageStoreAvailable: async () => {},
-    getQuotaStatus: async () => ({ remaining: 1000 }),
+    getQuotaStatus: async () => ({ remaining: 54_000 }),
     recordProviderUsage: async () => {},
     refundQuota: async () => {},
   },
   elevenLabsCharacterCostUsd: (characters: number) => (characters * 0.05) / 1000,
-  voiceQuotaUnits: (characters: number) => Math.ceil(characters / 100),
+  voiceQuotaUnits: (characters: number) => Math.max(0, Math.floor(characters)),
 }));
 
 // #1344: the handlers re-resolve the plan strictly; the auth stub's
@@ -172,8 +172,11 @@ const app = new Elysia().use(
   }),
 );
 
+const SAMPLE_LINE = 'The lantern flickers.';
+const SAMPLE_UNITS = SAMPLE_LINE.length;
+
 beforeEach(() => {
-  voiceLimit = 1;
+  voiceLimit = SAMPLE_UNITS;
   voiceUsed = 0;
   refundThrows = false;
   fetchStatus = 200;
@@ -209,10 +212,10 @@ function speak(text: string): Request {
 
 describe('POST /v1/ai-proxy/voice/:voiceId reserve before provider (#1789)', () => {
   it('two parallel requests result in one charge and one refusal, provider called once', async () => {
-    // One unit of allowance: the first reservation takes it, the second loses.
-    voiceLimit = 1;
+    // Exactly one line of allowance: the first reservation takes it, the second loses.
+    voiceLimit = SAMPLE_UNITS;
     fetchDelayMs = 50;
-    const text = 'The lantern flickers.'; // 22 chars -> 1 unit
+    const text = SAMPLE_LINE;
 
     const [first, second] = await Promise.all([app.handle(speak(text)), app.handle(speak(text))]);
 
@@ -223,22 +226,27 @@ describe('POST /v1/ai-proxy/voice/:voiceId reserve before provider (#1789)', () 
     expect(providerCalls).toBe(1);
     // Both passed the pre-check read; the reserve decided. One allowed, one refused.
     expect(quotaConsumes).toHaveLength(2);
-    expect(quotaConsumes.filter((c) => c.units === 1)).toHaveLength(2);
+    expect(quotaConsumes.filter((c) => c.units === SAMPLE_UNITS)).toHaveLength(2);
     // Asserted directly, not implied: exactly one reserve was allowed.
     expect([...consumeOutcomes].sort()).toEqual([false, true]);
     // The winner's reservation stands; nothing was refunded.
     expect(quotaRefunds).toEqual([]);
     expect(providerRecords).toBe(1);
-    expect(voiceUsed).toBe(1);
+    expect(voiceUsed).toBe(SAMPLE_UNITS);
   });
 
   it('a failed provider call releases the reservation, so the next request succeeds', async () => {
     fetchStatus = 500;
-    const failed = await app.handle(speak('The lantern flickers.'));
+    const failed = await app.handle(speak(SAMPLE_LINE));
 
     expect(failed.status).toBe(503);
     expect(quotaConsumes).toEqual([
-      expect.objectContaining({ userId: 'tts-reserve-user', plan: 'pro', type: 'voice', units: 1 }),
+      expect.objectContaining({
+        userId: 'tts-reserve-user',
+        plan: 'pro',
+        type: 'voice',
+        units: SAMPLE_UNITS,
+      }),
     ]);
     // The reservation went back: same user, plan, type and units — and the
     // pinned January period key (#1804), not whatever month it is now.
@@ -247,7 +255,7 @@ describe('POST /v1/ai-proxy/voice/:voiceId reserve before provider (#1789)', () 
         userId: 'tts-reserve-user',
         plan: 'pro',
         type: 'voice',
-        units: 1,
+        units: SAMPLE_UNITS,
         periodStart: '2026-01-01',
       }),
     ]);
@@ -256,17 +264,17 @@ describe('POST /v1/ai-proxy/voice/:voiceId reserve before provider (#1789)', () 
 
     // The allowance is whole again: the same request now succeeds.
     fetchStatus = 200;
-    const retried = await app.handle(speak('The lantern flickers.'));
+    const retried = await app.handle(speak(SAMPLE_LINE));
     expect(retried.status).toBe(200);
     expect(quotaConsumes).toHaveLength(2);
     expect(quotaRefunds).toHaveLength(1);
     expect(providerRecords).toBe(1);
-    expect(voiceUsed).toBe(1);
+    expect(voiceUsed).toBe(SAMPLE_UNITS);
   });
 
   it('a provider fetch failure releases the reservation, so the next request succeeds', async () => {
     fetchThrows = true;
-    const failed = await app.handle(speak('The lantern flickers.'));
+    const failed = await app.handle(speak(SAMPLE_LINE));
 
     expect(failed.status).toBe(503);
     expect(quotaConsumes).toHaveLength(1);
@@ -276,7 +284,7 @@ describe('POST /v1/ai-proxy/voice/:voiceId reserve before provider (#1789)', () 
         userId: 'tts-reserve-user',
         plan: 'pro',
         type: 'voice',
-        units: 1,
+        units: SAMPLE_UNITS,
         periodStart: '2026-01-01',
       }),
     ]);
@@ -284,12 +292,12 @@ describe('POST /v1/ai-proxy/voice/:voiceId reserve before provider (#1789)', () 
     expect(voiceUsed).toBe(0);
 
     fetchThrows = false;
-    const retried = await app.handle(speak('The lantern flickers.'));
+    const retried = await app.handle(speak(SAMPLE_LINE));
     expect(retried.status).toBe(200);
     expect(quotaConsumes).toHaveLength(2);
     expect(quotaRefunds).toHaveLength(1);
     expect(providerRecords).toBe(1);
-    expect(voiceUsed).toBe(1);
+    expect(voiceUsed).toBe(SAMPLE_UNITS);
   });
 
   it('a successful provider call records the charge in the pinned period (#1804)', async () => {
@@ -309,21 +317,21 @@ describe('POST /v1/ai-proxy/voice/:voiceId reserve before provider (#1789)', () 
       }),
     ]);
     expect(providerRecords).toBe(1);
-    expect(voiceUsed).toBe(1);
+    expect(voiceUsed).toBe(SAMPLE_UNITS);
   });
 
   it('a refund failure is logged and never changes the response', async () => {
     refundThrows = true;
     fetchStatus = 500;
-    const response = await app.handle(speak('The lantern flickers.'));
+    const response = await app.handle(speak(SAMPLE_LINE));
 
     // The provider failure is a 503 either way; the failed refund is logged.
     expect(response.status).toBe(503);
     expect(quotaConsumes).toHaveLength(1);
     expect(quotaRefunds).toHaveLength(1);
-    // The refund never landed, so the unit stays consumed — a real 1-unit leak
+    // The refund never landed, so the units stay consumed — a real leak
     // on a DB blip, visible in the TTS_VOICE_REFUND_FAILED log, not silently zeroed.
-    expect(voiceUsed).toBe(1);
+    expect(voiceUsed).toBe(SAMPLE_UNITS);
     expect(logged).toContainEqual(
       expect.objectContaining({ msg: 'TTS_VOICE_REFUND_FAILED', userId: 'tts-reserve-user' }),
     );
