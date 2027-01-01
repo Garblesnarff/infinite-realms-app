@@ -1,3 +1,4 @@
+import { markDeadOnBoard } from './board-vitals.js';
 // Use the app workspace's Drizzle instance: db/schema intentionally live outside server-bun.
 import { db } from '../../../../db/client.js';
 import { tacticalMaps } from '../../../../db/schema/index.js';
@@ -18,6 +19,7 @@ export async function loadActiveTacticalMap(sessionId: string): Promise<Tactical
   // Encounters that started before slugs existed are backfilled in place, so a live session
   // stops showing the DM raw UUIDs the moment this deploys. The next save persists them.
   assignEntitySlugs(map.entities);
+  await markDeadOnBoard(map);
   return map;
 }
 

@@ -9,7 +9,7 @@
  * Any word the form does not know makes the caller ask. Do not add patterns for more ways to say
  * it: a sentence that is not read costs the player nothing, a sentence read wrongly costs a slot.
  */
-import { resolveDigestEntity } from './digest-parse.js';
+import { isDeadName, resolveDigestEntity } from './digest-parse.js';
 import { playerAffirmedText, startsStrike } from './player-attack-input.js';
 import { PLAYER_COMBAT_HEALING_SPELLS } from '../../../shared/player-combat-spells.js';
 import { findPlayerCombatSpellInText, getSpellById } from '../data/spellData.js';
@@ -117,6 +117,8 @@ const wordsOf = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N
 /** The one creature with this name on the board: "Bram", "Bram Stone", "the wolf". */
 function named(name: string, { digest }: Board): DigestEntity | null {
   if (/^(?:the|an?)$/i.test(name)) return null;
+  // Dutch is dead: the words are his name, and not a part of Captain Dutch's (#2253).
+  if (isDeadName(digest, name)) return null;
   const exact = resolveDigestEntity(digest, name);
   if (exact) return exact;
   // "Aldric" is Brother Aldric.

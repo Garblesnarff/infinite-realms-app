@@ -56,6 +56,12 @@ const withoutArticle = (normalized: string): string | null => {
 /** The token the DM is shown for an entity. Pre-slug maps fall back to the raw id. */
 export const entitySlug = (entity: EntityRef): string => entity.slug || entity.id;
 
+/** "Goblin 1" for one of several with the same name: the number is the one in the slug. */
+export function numberedName(name: string, slug: string): string {
+  const number = /-(\d+)$/.exec(slug)?.[1];
+  return number && !name.endsWith(` ${number}`) ? `${name} ${number}` : name;
+}
+
 /**
  * Assigns slugs across a whole placement batch, which is the only point where
  * duplicate names are visible: a lone creature keeps its bare name (`the-seeker`),

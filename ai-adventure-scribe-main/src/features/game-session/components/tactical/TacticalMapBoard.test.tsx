@@ -221,6 +221,50 @@ describe('tactical map combat flow', () => {
     );
   });
 
+  it('walks onto a body on a lit square, and measures to a living creature there (#2253)', async () => {
+    const fetchMock = vi.fn((url: string) => {
+      let data: unknown = { accepted: true, result: { applied: true } };
+      if (url.includes('/status')) data = { encounter: { version: 3 } };
+      if (url.includes('valid-moves')) data = { moves: [{ x: 1, y: 1 }] };
+      if (url.includes('/check/')) data = { distanceFeet: 5, cover: 0, hasLineOfSight: true };
+      return Promise.resolve({
+        ok: !url.endsWith('/tactical-map'),
+        status: 200,
+        headers: new Headers(),
+        json: async () => data,
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const requested = (part: string) => fetchMock.mock.calls.some(([url]) => url.includes(part));
+    const show = (board: TacticalMap) =>
+      act(async () =>
+        window.dispatchEvent(
+          new CustomEvent('tactical-map-delta', { detail: { type: 'map_created', map: board } }),
+        ),
+      );
+    render(
+      <TacticalMapProvider sessionId="s">
+        <TacticalMapBoard sessionId="s" />
+      </TacticalMapProvider>,
+    );
+    const [hero, goblin] = map().entities;
+    const body = { ...goblin!, y: 1, isLiving: false };
+    await show({ ...map(), entities: [hero!, body] });
+    // Move is not armed yet: a click on the body still measures to it.
+    fireEvent.click(await screen.findByText('destination'));
+    await waitFor(() => expect(requested('/check/pc/enemy')).toBe(true));
+    expect(requested('/intent')).toBe(false);
+    fireEvent.click(screen.getByText('own'));
+    await screen.findByText('Choose a lit square on the board to move there.');
+    fireEvent.click(screen.getByText('destination'));
+    await waitFor(() => expect(requested('/v1/combat/enc-1/intent')).toBe(true));
+
+    // A living creature stands on the body, and comes after it in the list: he is the one.
+    await show({ ...map(), entities: [hero!, body, { ...goblin!, id: 'orc', y: 1 }] });
+    fireEvent.click(screen.getByText('destination'));
+    await waitFor(() => expect(requested('/check/pc/orc')).toBe(true));
+  });
+
   it('keeps one map when the board moves between the rail and the sheet (#2252)', async () => {
     const fetchMock = vi.fn(() => Promise.resolve({ ok: false, json: async () => null }));
     vi.stubGlobal('fetch', fetchMock);

@@ -171,6 +171,9 @@ export async function spendStoryFeatureUses(input: {
         if (laid.ok) {
           anyFeatureSpent = true;
           engineLines.push(laid.message);
+        }
+        // #2306: the player reads why nothing happened to a dead ally.
+        if (laid.ok || laid.reason === 'target_dead') {
           // The engine's line is a system row in the chat, as story damage and XP lines are.
           // A failed write must not fail the spend: the pool and HP already moved.
           try {

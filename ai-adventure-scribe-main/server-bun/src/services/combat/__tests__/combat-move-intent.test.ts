@@ -143,6 +143,9 @@ const db: any = {
         table = value;
         return query;
       },
+      // The board's vitals read joins (#2253); this fake holds single tables, so it finds no rows.
+      innerJoin: () => query,
+      leftJoin: () => query,
       where: (value: SQL) => {
         condition = value;
         return query;
