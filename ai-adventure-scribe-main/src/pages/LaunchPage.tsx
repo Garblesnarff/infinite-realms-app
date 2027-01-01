@@ -134,9 +134,10 @@ const LaunchPage: React.FC = () => {
                 THAT NEVER CANCELS
               </h1>
               <p className="mx-auto mt-6 max-w-[780px] text-lg leading-relaxed text-[#d4dbef] sm:text-[22px]">
-                The tabletop adventures you’ve been wanting, now possible. An AI Game Master with{' '}
-                <b>perfect memory</b>, <b>professional voice acting</b>, and{' '}
-                <b>infinite patience</b>. No scheduling. No cancellations. Just play.
+                The tabletop adventures you’ve been wanting, now possible.{' '}
+                <b>The DM remembers your story</b>.{' '}
+                <b>Listen to the story, with a voice for each character on Legend</b>, with an AI
+                Game Master of <b>infinite patience</b>. No scheduling. No cancellations. Just play.
               </p>
               <div className="mt-9 flex flex-col items-center gap-4 sm:flex-row">
                 <Link
