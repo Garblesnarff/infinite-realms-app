@@ -110,6 +110,39 @@ describe('useAdvancedSpellcasting', () => {
     expect(result.current.usesRitualCasting).toBe(true);
   });
 
+  it.each([
+    ['wizard', ['find-familiar', 'mage-armor'], ['find-familiar']],
+    ['wizard', ['mage-armor'], []],
+    ['bard', ['alarm'], ['alarm']],
+    // A cleric can prepare each spell of the class list.
+    ['cleric', ['mage-armor'], ['alarm', 'find-familiar']],
+  ])('lists as rituals of a %s with %j: %j (#2373)', async (id, knownSpells, rituals) => {
+    (spellApi.getClassSpells as any).mockResolvedValue({
+      cantrips: [],
+      spells: [
+        { id: 'alarm', name: 'Alarm', level: 1, ritual: true },
+        { id: 'find-familiar', name: 'Find Familiar', level: 1, ritual: true },
+        { id: 'mage-armor', name: 'Mage Armor', level: 1, ritual: false },
+      ],
+    });
+    (useCharacter as any).mockReturnValue({
+      state: {
+        character: {
+          id: 'char-1',
+          class: { id, name: id, spellcasting: { ability: 'intelligence' } },
+          level: 1,
+          abilityScores: { intelligence: { score: 16, modifier: 3 } },
+          knownSpells,
+        },
+      },
+      dispatch: mockDispatch,
+    });
+
+    const { result } = renderHook(() => useAdvancedSpellcasting());
+    await waitFor(() => expect(result.current.isLoadingSpells).toBe(false));
+    expect(result.current.availableRitualSpells.map((spell) => spell.id)).toEqual(rituals);
+  });
+
   // #1872: Hark's new Wizard prepared from the whole class list and got a 7th spell on the sheet.
   it('offers a Wizard only the spells in their spellbook to prepare', async () => {
     const wizardList = [

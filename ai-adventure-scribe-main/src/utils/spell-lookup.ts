@@ -271,7 +271,7 @@ export function getCharacterSpells(character: any): {
 export function createFallbackSpell(spellId: string): Spell {
   return {
     id: spellId,
-    name: spellId.replace(/-/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase()),
+    name: spellId.replace(/-/g, ' ').replace(/(^|[\s/])\w/g, (l) => l.toUpperCase()),
     level: 0,
     school: 'Unknown',
     casting_time: 'Unknown',

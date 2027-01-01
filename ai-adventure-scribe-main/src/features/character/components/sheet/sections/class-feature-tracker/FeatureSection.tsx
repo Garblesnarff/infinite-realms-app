@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { useIsInCombatOptional } from '@/contexts/in-combat-flag';
 import { useSheetHitPointsOptional } from '@/contexts/sheet-hit-points';
+import { NO_FIGHT_RULE, fightRuleNote } from '@/utils/character/fight-rule-notes';
 
 interface FeatureSectionProps {
   character: Character;
@@ -19,6 +20,8 @@ interface FeatureSectionProps {
 
 const STORY_ONLY =
   'Say in the chat how you use it, and the story answers. A fight has no rule for it yet. It takes no use.';
+
+const STORY_AND_NO_ROLL = `Say in the chat how you use it, and the story answers. No roll gets it yet. ${NO_FIGHT_RULE}`;
 
 /**
  * #2261: only Second Wind works from a button here. For the others the button took a use and gave
@@ -30,6 +33,10 @@ const HOW_TO_USE: Record<string, string> = {
   divine_sense:
     'In the story, type "I use Divine Sense" in the chat. In a fight, choose it under More.',
   divine_smite: 'In a fight, the game asks you after a hit if you want to spend a slot on it.',
+  reckless_attack: 'In a fight, choose Reckless Attack under More.',
+  cunning_action: 'In a fight, choose Dash, Disengage or Hide (Cunning Action) under More.',
+  favored_enemy: STORY_AND_NO_ROLL,
+  natural_explorer: STORY_AND_NO_ROLL,
   channel_divinity: STORY_ONLY,
   wild_shape: STORY_ONLY,
   bardic_inspiration: STORY_ONLY,
@@ -98,7 +105,11 @@ export const FeatureSection: React.FC<FeatureSectionProps> = ({
                 />
               </div>
             )}
-            {HOW_TO_USE[feature.name] && <p className="mt-2 text-sm">{HOW_TO_USE[feature.name]}</p>}
+            {(HOW_TO_USE[feature.name] ?? fightRuleNote(feature.displayName ?? feature.name)) && (
+              <p className="mt-2 text-sm">
+                {HOW_TO_USE[feature.name] ?? fightRuleNote(feature.displayName ?? feature.name)}
+              </p>
+            )}
             {feature.name === 'second_wind' &&
               feature.currentUses !== undefined &&
               feature.currentUses > 0 && (

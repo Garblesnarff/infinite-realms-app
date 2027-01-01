@@ -57,6 +57,7 @@ import {
 } from '@/services/voice/voice-mode-store';
 import {
   PREMIUM_FIRST_BYTE_TIMEOUT_MS,
+  PREMIUM_MINUTES_USED_INLINE,
   STANDARD_FALLBACK_INLINE,
   STANDARD_VOICE_CONSENT_NOTICE_DESCRIPTION,
 } from '@/services/voice/voice-prepare';
@@ -372,7 +373,9 @@ describe('Listen with narration turned off (#1954)', () => {
     first.unmount();
     expect(getVoiceModeStatus().standardConsentPending).toBe(false);
     renderLine('Another line.');
-    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'OK' })));
+    await act(async () => undefined);
+    // The note went with the request that asked for it, so no OK can play the old line (#2402).
+    expect(screen.queryByRole('button', { name: 'OK' })).toBeNull();
     expect(workerMessages).toEqual([]);
   });
 });
@@ -546,7 +549,9 @@ describe('NPC Listen (#2017)', () => {
     'plays Standard after NPC HTTP %i without a destructive toast',
     async (status) => {
       const requests = setup(status);
-      expect(await screen.findByText(STANDARD_FALLBACK_INLINE)).toBeInTheDocument();
+      // #1941: a 429 says that the minutes are used up.
+      const words = status === 429 ? PREMIUM_MINUTES_USED_INLINE : STANDARD_FALLBACK_INLINE;
+      expect(await screen.findByText(words)).toBeInTheDocument();
       expect(
         workerMessages.filter((m) => m.type === 'GENERATE' && m.text === npc.text),
       ).toHaveLength(1);

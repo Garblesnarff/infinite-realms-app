@@ -10,6 +10,7 @@ import { Link } from 'react-router-dom';
 
 import type { StarterCampaign } from '@/hooks/use-starter-campaigns';
 
+import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
 import { useStarterCampaigns } from '@/hooks/use-starter-campaigns';
 
 const LANDING_CAMPAIGN_COUNT = 3;
@@ -29,7 +30,7 @@ const LandingCampaignCard: React.FC<{ campaign: StarterCampaign }> = ({ campaign
   const [artFailed, setArtFailed] = React.useState(false);
   const difficulty = formatDifficulty(campaign.difficulty);
   const color = difficultyColor(campaign.difficulty);
-  const showArt = Boolean(campaign.coverImageUrl) && !artFailed;
+  const cover = campaign.coverImageUrl;
 
   return (
     <Link
@@ -38,9 +39,10 @@ const LandingCampaignCard: React.FC<{ campaign: StarterCampaign }> = ({ campaign
       data-track-cta="landing_campaign"
       className="group relative mx-auto block aspect-square w-full max-w-[400px] overflow-hidden rounded-2xl bg-[#0c1220] text-[#eaeefa] shadow-[0_0_0_1px_rgba(213,176,112,0.28),0_14px_30px_rgba(0,0,0,0.45)] transition-[transform,box-shadow] duration-200 hover:-translate-y-1 hover:shadow-[0_0_0_2px_#d5b070,0_22px_40px_rgba(0,0,0,0.55)] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#f3deb0] motion-reduce:transition-none motion-reduce:hover:transform-none"
     >
-      {showArt ? (
-        <img
-          src={campaign.coverImageUrl ?? undefined}
+      {cover && !artFailed ? (
+        <SmallPicture
+          source={cover}
+          pixels={[800, 800]}
           alt=""
           loading="lazy"
           onError={() => setArtFailed(true)}

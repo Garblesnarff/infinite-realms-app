@@ -25,7 +25,7 @@ vi.mock('@/hooks/use-toast', () => ({ useToast: () => ({ toast: vi.fn() }) }));
 
 beforeEach(() => {
   dispatch.mockClear();
-  currentClass = classes.find((c) => c.id === 'warlock');
+  currentClass = classes.find((c) => c.id === 'fighter');
 });
 
 describe('#763 class feature radio in the wizard step', () => {
@@ -33,20 +33,18 @@ describe('#763 class feature radio in the wizard step', () => {
     render(<ClassFeatureSelection />);
 
     // Click the option's text, the label a player actually clicks.
-    fireEvent.click(screen.getByText('The Fiend'));
+    fireEvent.click(screen.getByText('Defense'));
 
-    const radio = document.getElementById('otherworldly-patron-1');
+    const radio = document.getElementById('fighting-style-1');
     expect(radio?.getAttribute('data-state')).toBe('checked');
 
-    // Warlock has one choice to make, so selecting it fires the auto-update
+    // Fighter has one choice to make, so selecting it fires the auto-update
     // effect — no manual confirm step.
     await waitFor(() => {
       const update = dispatch.mock.calls
         .map((c: unknown[]) => c[0] as { type?: string; payload?: Record<string, unknown> })
         .find((a) => a?.type === 'UPDATE_CHARACTER');
-      expect(JSON.stringify(update?.payload)).toContain(
-        'The Fiend: Your patron is a fiend from the lower planes',
-      );
+      expect(JSON.stringify(update?.payload)).toContain('Defense: ');
     });
   });
 });

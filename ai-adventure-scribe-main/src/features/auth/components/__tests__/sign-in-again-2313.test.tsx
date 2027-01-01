@@ -160,7 +160,7 @@ describe('a sign-in that cannot be renewed (#2313)', () => {
     answerOldCheck();
     await advance(100);
     expect(screen.getByRole('status')).toHaveTextContent('u2');
-    expect(loadCachedSession()).toEqual(newPair);
+    expect(loadCachedSession()).toEqual({ ...newPair, signed_in_at: expect.any(Number) });
   });
 
   it('Retry on the full page goes out at once while a wait is running', async () => {

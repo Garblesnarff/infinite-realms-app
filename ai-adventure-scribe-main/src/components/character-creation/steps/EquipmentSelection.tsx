@@ -2,10 +2,14 @@ import { Check } from 'lucide-react';
 import React from 'react';
 
 import { isRangedWeaponName } from '../../../../shared/equipment-weapon-resolver';
+import { StepNeeds } from '../wizard/step-needs';
 
 import type { Equipment } from '@/data/equipmentOptions';
 
-import { resolveBackgroundEquipment } from '@/components/character-creation/steps/equipment-selection/starting-equipment';
+import {
+  countedNames,
+  resolveBackgroundEquipment,
+} from '@/components/character-creation/steps/equipment-selection/starting-equipment';
 import { StartingGoldOption } from '@/components/character-creation/steps/equipment-selection/StartingGoldOption';
 import { Card } from '@/components/ui/card';
 import { useCharacter } from '@/contexts/CharacterContext';
@@ -13,6 +17,13 @@ import { resolveEquipmentById } from '@/data/equipment';
 import { getStartingEquipment, startingGoldByClass, weapons } from '@/data/equipmentOptions';
 import { useAutoScroll } from '@/hooks/use-auto-scroll';
 import { useToast } from '@/hooks/use-toast';
+import { getSubclassArmorProficiencies } from '@/utils/character/subclass-grants';
+import { applyRacialBonusesToAbilityScores } from '@/utils/racialAbilityBonuses';
+
+/** SRD 5.1: a cleric takes scale mail or leather armor, and chain mail when he is proficient with it. */
+const CLERIC_ARMOR: Equipment[] = ['chain-mail', 'scale-mail', 'leather-armor'].map(
+  (id) => resolveEquipmentById(id)!,
+);
 
 /**
  * Equipment Selection component for character creation
@@ -85,9 +96,32 @@ const EquipmentSelection: React.FC = () => {
     }
     return items;
   };
+  // #2373: the Life Domain gives heavy armor. Chain mail slows a hero with Strength below 13, who is
+  // not a dwarf, so it is the first offer only when it does not.
+  const hero = state.character;
+  const wearsHeavy =
+    characterClass?.id === 'cleric' && getSubclassArmorProficiencies(hero).includes('Heavy armor');
+  const strength = hero?.abilityScores
+    ? applyRacialBonusesToAbilityScores(
+        hero.abilityScores,
+        hero.race ?? null,
+        hero.subrace ?? null,
+        hero.racialAbilityChoices,
+      ).strength.score
+    : 10;
+  const slowedByChainMail = strength < 13 && hero?.race?.id !== 'dwarf';
+  const clericArmor =
+    CLERIC_ARMOR.find((item) => carried.includes(item.name)) ??
+    CLERIC_ARMOR[slowedByChainMail ? 1 : 0];
+  const clericPackage = (armorId: string): Equipment[] =>
+    classEquipment.map((item) =>
+      item.category === 'armor' ? CLERIC_ARMOR.find((entry) => entry.id === armorId)! : item,
+    );
   const startingEquipment = isFighter
     ? fighterPackage(fighterMode, firstWeapon.id, secondWeapon.id)
-    : classEquipment;
+    : wearsHeavy
+      ? clericPackage(clericArmor.id)
+      : classEquipment;
   const goldData = characterClass ? startingGoldByClass[characterClass.id] : undefined;
 
   // #2710: the gold option is the card that carries goldData (not equipment).
@@ -184,6 +218,17 @@ const EquipmentSelection: React.FC = () => {
     });
   };
 
+  // #2373: a cleric who took chain mail and then another domain cannot wear it any more.
+  const mustChangeArmor =
+    characterClass?.id === 'cleric' &&
+    !wearsHeavy &&
+    hero?.selectedEquipmentOptionIndex === 0 &&
+    carried.includes('Chain Mail');
+  React.useEffect(() => {
+    if (mustChangeArmor) handleEquipmentSelect(classEquipment, 0, false);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once, when the armor does not fit
+  }, [mustChangeArmor]);
+
   if (!characterClass) {
     return (
       <div className="space-y-4">
@@ -262,6 +307,33 @@ const EquipmentSelection: React.FC = () => {
           )}
         </fieldset>
       )}
+      {wearsHeavy && (
+        <fieldset className="min-w-0 space-y-2 border rounded-lg p-4">
+          <legend>Cleric armor</legend>
+          <label className="block">
+            Your domain lets you wear heavy armor. The number is your armor class without the
+            shield.
+            <select
+              aria-label="Cleric armor"
+              className="mt-1 block min-h-11 w-full min-w-0 rounded-md border border-input bg-background px-3 text-foreground"
+              value={clericArmor.id}
+              onChange={(event) =>
+                handleEquipmentSelect(clericPackage(event.target.value), 0, false)
+              }
+            >
+              <option value="chain-mail">Chain mail: 16</option>
+              <option value="scale-mail">Scale mail: 14 + Dex (max 2)</option>
+              <option value="leather-armor">Leather armor: 11 + Dex</option>
+            </select>
+          </label>
+          {slowedByChainMail && (
+            <p className="text-sm text-muted-foreground">
+              Chain mail needs Strength 13. With less, you move 10 feet less.
+            </p>
+          )}
+        </fieldset>
+      )}
+      <StepNeeds at="equipment" />
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Equipment Package Option */}
         <Card
@@ -288,9 +360,9 @@ const EquipmentSelection: React.FC = () => {
           )}
           <h3 className="text-xl font-semibold mb-2">{characterClass.name} Equipment Package</h3>
           <ul className="list-disc list-inside space-y-1">
-            {startingEquipment.map((equipment, itemIndex) => (
-              <li key={itemIndex} className="text-sm text-muted-foreground">
-                {equipment.name}
+            {countedNames(startingEquipment.map((item) => item.name)).map((line, index) => (
+              <li key={index} className="text-sm text-muted-foreground">
+                {line}
               </li>
             ))}
           </ul>
@@ -322,7 +394,7 @@ const EquipmentSelection: React.FC = () => {
             Roll for starting gold instead of taking the equipment package.
           </p>
           <p className="text-xs text-muted-foreground">
-            You can use the gold to buy equipment during character creation.
+            The gold goes to your hero. There is no shop in these steps.
           </p>
         </Card>
       </div>

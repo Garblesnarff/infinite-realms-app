@@ -1,7 +1,7 @@
 import { Zap } from 'lucide-react';
 import React, { useId } from 'react';
 
-import { voiceCharsToMinutes } from '../../../shared/voice-request';
+import { voiceCharsToMinutes, voiceMinutesLeft } from '../../../shared/voice-request';
 
 import type { QuotaEntry, QuotaStatus } from '@/hooks/use-account-billing';
 
@@ -59,13 +59,13 @@ export const AccountUsageCard: React.FC<AccountUsageCardProps> = ({ quota }) => 
         Today's Usage
       </CardTitle>
       <CardDescription>
-        Messages and images reset daily; premium voice resets monthly
+        Story turns and pictures reset daily; premium voice resets monthly
       </CardDescription>
     </CardHeader>
     <CardContent>
       <div className="space-y-4">
-        <QuotaRow label="AI Messages" entry={quota.quotas.llm} />
-        <QuotaRow label="AI Images" entry={quota.quotas.image} />
+        <QuotaRow label="Story turns" entry={quota.quotas.llm} />
+        <QuotaRow label="AI pictures" entry={quota.quotas.image} />
         {quota.quotas.voice.limit === 0 ? (
           // No premium voice on this plan; a character count would read as
           // a broken quota, so say what unlocks it instead (#2510).
@@ -77,13 +77,7 @@ export const AccountUsageCard: React.FC<AccountUsageCardProps> = ({ quota }) => 
               entry={{
                 used: voiceCharsToMinutes(quota.quotas.voice.used),
                 limit: voiceCharsToMinutes(quota.quotas.voice.limit),
-                // Minutes are floored from chars independently, so remaining
-                // from chars can read 0 while ~a minute is left (53,101 used
-                // -> 59 used, 0 remaining from 899 chars). Derive it so
-                // used + remaining = limit; the server still enforces in chars.
-                remaining:
-                  voiceCharsToMinutes(quota.quotas.voice.limit) -
-                  voiceCharsToMinutes(quota.quotas.voice.used),
+                remaining: voiceMinutesLeft(quota.quotas.voice),
               }}
               unit="minutes"
             />

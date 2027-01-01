@@ -1,6 +1,7 @@
 import { Wand2, Filter, ChevronDown, AlertTriangle, CheckCircle, Info } from 'lucide-react';
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 
+import { StepNeeds } from '../wizard/step-needs';
 import SpellcastingInfoCard from './spell-selection/SpellcastingInfoCard';
 import SpellSelectionTabs from './spell-selection/SpellSelectionTabs';
 
@@ -98,10 +99,17 @@ const SpellSelection: React.FC = () => {
     }
   }, [canProceed, validation.valid, selectedCantrips, selectedSpells, selectedBonusCantrips]);
 
+  // #2373: a pick that is still to make is no error. The tabs count the picks, and Continue says
+  // what is missing. Only a spell that the hero cannot have is an error here.
+  const wrongPicks = useMemo(
+    () => validation.errors.filter((error) => error.type !== 'COUNT_MISMATCH'),
+    [validation.errors],
+  );
+
   // Show validation feedback
   useEffect(() => {
-    if (validation.errors.length > 0) {
-      const errorMessage = validation.errors[0].message;
+    if (wrongPicks.length > 0) {
+      const errorMessage = wrongPicks[0].message;
       toast({
         title: 'Selection Issue',
         description: errorMessage,
@@ -114,7 +122,14 @@ const SpellSelection: React.FC = () => {
       });
       scrollToNavigation();
     }
-  }, [validation, toast, scrollToNavigation, selectedCantrips.length, selectedSpells.length]);
+  }, [
+    validation,
+    wrongPicks,
+    toast,
+    scrollToNavigation,
+    selectedCantrips.length,
+    selectedSpells.length,
+  ]);
 
   // Handle manual save
   const handleManualSave = () => {
@@ -179,6 +194,7 @@ const SpellSelection: React.FC = () => {
         currentClass={currentClass}
         spellcastingInfo={spellcastingInfo}
         totalRacialCantrips={totalRacialCantrips}
+        character={character}
       />
 
       {/* Search and Filter Controls */}
@@ -214,12 +230,12 @@ const SpellSelection: React.FC = () => {
       </div>
 
       {/* Validation Alerts */}
-      {validation.errors.length > 0 && (
+      {wrongPicks.length > 0 && (
         <Alert variant="destructive">
           <AlertTriangle className="h-4 w-4" />
           <AlertDescription>
             <div className="space-y-1">
-              {validation.errors.map((error, index) => (
+              {wrongPicks.map((error, index) => (
                 <p key={index}>{error.message}</p>
               ))}
             </div>
@@ -248,6 +264,8 @@ const SpellSelection: React.FC = () => {
           </AlertDescription>
         </Alert>
       )}
+
+      <StepNeeds at="spells" />
 
       {/* Enhanced Spell Selection Tabs */}
       <SpellSelectionTabs

@@ -531,3 +531,11 @@ body.ir-table-look .ir-chronicle-page :is(a, button):focus-visible {
     transition: none !important;
   }
 }
+
+/* #2402: beside the logo there is no room for this link on a phone, and it fell onto the page.
+   The end of the page has the same link. */
+@media (max-width: 559px) {
+  body.ir-table-look .ir-chronicle-page .ir-chronicle-header .ir-chronicle-nav-link {
+    display: none;
+  }
+}

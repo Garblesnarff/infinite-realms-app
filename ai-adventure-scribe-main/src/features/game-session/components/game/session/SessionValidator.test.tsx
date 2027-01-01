@@ -5,6 +5,7 @@ import { useSessionValidator } from './SessionValidator';
 
 import type * as UserDataApiModule from '@/services/user-data-api';
 
+import { useGoneSessionId } from '@/hooks/gone-session';
 import { isNetworkError, SessionExpiredError } from '@/infrastructure/api/rest-client';
 import logger from '@/lib/logger';
 import {
@@ -33,6 +34,7 @@ vi.mock('@/services/user-data-api', async (importOriginal) => {
     ...actual,
     userDataApi: {
       getSession: vi.fn(),
+      listSessions: vi.fn(),
     },
   };
 });
@@ -165,5 +167,45 @@ describe('useSessionValidator', () => {
       await expect(result.current()).rejects.toSatisfy(isNetworkError);
     });
     expect(toast).not.toHaveBeenCalled();
+  });
+
+  describe('a session that is not there any more (#2320)', () => {
+    const IDS = { sessionId: 'session-1', campaignId: 'campaign-1', characterId: 'character-1' };
+    const notFound = (): Error => new UserDataApiRequestError('Not found (404)', 404, {});
+    const other = (id: string): never => ({ id }) as never;
+
+    it.each<[string, () => Promise<never[]>]>([
+      ['the list still holds it', async () => [other('session-1')]],
+      ['the list cannot be read either', async () => Promise.reject(new Error('500'))],
+      [
+        'the list is full, so an older session can be missing from it',
+        async () => Array.from({ length: 100 }, (_, index) => other(`s-${index}`)),
+      ],
+    ])('a 404 alone is no proof: %s', async (_name, list) => {
+      vi.mocked(userDataApi.getSession).mockRejectedValueOnce(notFound());
+      vi.mocked(userDataApi.listSessions).mockImplementationOnce(list);
+      const { result } = renderHook(() => ({
+        validate: useSessionValidator(IDS),
+        gone: useGoneSessionId(),
+      }));
+      await act(async () => {
+        await expect(result.current.validate()).rejects.toSatisfy(isNetworkError);
+      });
+      expect(result.current.gone).toBeNull();
+    });
+
+    it('a 404 with a list that does not hold it: the session is gone', async () => {
+      vi.mocked(userDataApi.getSession).mockRejectedValueOnce(notFound());
+      vi.mocked(userDataApi.listSessions).mockResolvedValueOnce([other('session-9')]);
+      const { result } = renderHook(() => ({
+        validate: useSessionValidator(IDS),
+        gone: useGoneSessionId(),
+      }));
+      // Nothing is sent, and no "connection was lost" stands beside the page that says so.
+      await act(async () => {
+        await expect(result.current.validate()).resolves.toBe(false);
+      });
+      expect(result.current.gone).toBe('session-1');
+    });
   });
 });

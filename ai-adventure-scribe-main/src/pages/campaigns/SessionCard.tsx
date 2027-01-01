@@ -7,6 +7,7 @@ import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { useSmallPicture } from '@/features/campaigns/table/SmallPicture';
 import { lastSessionActivity } from '@/hooks/game-session/session-utils';
 import { cn, stripAssetTags } from '@/lib/utils';
 
@@ -44,7 +45,7 @@ interface SessionCardProps {
   onContinue: (session: SessionListItem) => void;
   continuing?: boolean;
   onViewChronicle?: (sessionId: string) => void;
-  onGenerateChronicle?: (sessionId: string) => void;
+  onGenerateChronicle?: (sessionId: string) => Promise<void>;
   userPlan?: string;
   /** #1669: this completed session can be resumed; shows Start new session and Resume session. */
   canResume?: boolean;
@@ -96,6 +97,7 @@ const SessionCard: React.FC<SessionCardProps> = ({
   const endedAgo = endedAt ? formatDistanceToNow(new Date(endedAt), { addSuffix: true }) : null;
 
   const characterName = session.character?.name ?? 'Unknown Character';
+  const portrait = useSmallPicture(session.character?.image_url, [120, 120]);
   const characterInitials = characterName
     .split(' ')
     .map((part) => part[0])
@@ -170,7 +172,13 @@ const SessionCard: React.FC<SessionCardProps> = ({
           <div className="flex items-center gap-3 pt-1">
             <Avatar className="h-10 w-10">
               {session.character?.image_url ? (
-                <AvatarImage src={session.character.image_url} alt={characterName} />
+                <AvatarImage
+                  src={portrait.src ?? undefined}
+                  alt={characterName}
+                  onLoadingStatusChange={(status) => {
+                    if (status === 'error') portrait.smallFailed();
+                  }}
+                />
               ) : null}
               <AvatarFallback>{characterInitials || 'PC'}</AvatarFallback>
             </Avatar>

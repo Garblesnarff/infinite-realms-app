@@ -227,10 +227,77 @@ describe('useVoiceAudioControl', () => {
 
     const audio = mockAudioInstances[0];
     act(() => {
+      audio.trigger('loadeddata');
       audio.trigger('abort');
     });
 
     await playPromise!;
+  });
+
+  it('plays each line on the element from the tap, however late the line is (#1941)', async () => {
+    const { result } = renderHook(() => useVoiceAudioControl());
+    const line = (n: number) => ({ audioUrl: `blob:line-${n}`, text: `Line ${n}` }) as any;
+    act(() => {
+      result.current.initializeAudioContext();
+    });
+    const [audio] = mockAudioInstances;
+    expect(audio.load).toHaveBeenCalledTimes(1);
+
+    for (const n of [1, 2, 3]) {
+      let isDone = false;
+      let playPromise: Promise<void>;
+      act(() => {
+        playPromise = result.current.playAudioSegment(line(n), n).then(() => {
+          isDone = true;
+        });
+      });
+      expect(audio.src).toBe(`blob:line-${n}`);
+      // A new address on a used element fires `abort` for the line before it.
+      await act(async () => {
+        audio.trigger('abort');
+      });
+      expect(isDone).toBe(false);
+      await act(async () => {
+        audio.trigger('loadeddata');
+      });
+      act(() => {
+        audio.trigger('ended');
+      });
+      await playPromise!;
+    }
+    expect(audio.play).toHaveBeenCalledTimes(3);
+    expect(mockAudioInstances).toHaveLength(1);
+  });
+
+  it('makes the player at the first tap on the page, for lines that play by themselves', () => {
+    const { result } = renderHook(() => useVoiceAudioControl());
+    expect(mockAudioInstances).toHaveLength(0);
+
+    document.body.click();
+    document.body.click();
+    expect(mockAudioInstances[0].load).toHaveBeenCalledTimes(1);
+    act(() => {
+      result.current.playAudioSegment({ audioUrl: 'blob:late', text: 'Late' } as any, 0);
+    });
+
+    expect(mockAudioInstances).toHaveLength(1);
+    expect(mockAudioInstances[0].src).toBe('blob:late');
+  });
+
+  it('a new line stops the line that still plays', async () => {
+    const { result } = renderHook(() => useVoiceAudioControl());
+    act(() => {
+      result.current.initializeAudioContext();
+    });
+    let first: Promise<void>;
+    act(() => {
+      first = result.current.playAudioSegment({ audioUrl: 'blob:1', text: 'One' } as any, 0);
+    });
+    act(() => {
+      result.current.playAudioSegment({ audioUrl: 'blob:2', text: 'Two' } as any, 1);
+    });
+    await first!;
+    expect(mockAudioInstances[0].src).toBe('blob:2');
   });
 
   it('should pausePlayback correctly', async () => {

@@ -126,18 +126,88 @@ const monkGoldPayload = JSON.parse(
  * wizard's equipment step reads.
  */
 const KITS: Record<string, string[]> = {
-  Barbarian: ['Leather Armor', 'Shield', 'Handaxe', 'Handaxe'],
-  Bard: ['Leather Armor', 'Dagger', 'Rapier'],
-  Cleric: ['Chain Shirt', 'Shield', 'Mace', 'Crossbow, light'],
-  Druid: ['Leather Armor', 'Shield', 'Scimitar'],
-  Fighter: ['Chain Mail', 'Shield', 'Longsword', 'Handaxe', 'Handaxe', 'Crossbow, light'],
-  Monk: ['Dagger'],
-  Paladin: ['Chain Mail', 'Shield', 'Longsword'],
-  Ranger: ['Leather Armor', 'Dagger', 'Dagger', 'Longbow'],
-  Rogue: ['Leather Armor', 'Dagger', 'Dagger', "Thieves' Tools", 'Shortbow'],
-  Sorcerer: ['Dagger', 'Dagger', 'Crossbow, light'],
-  Warlock: ['Leather Armor', 'Dagger', 'Crossbow, light'],
-  Wizard: ['Dagger', 'Quarterstaff'],
+  Barbarian: [
+    'Greataxe',
+    'Handaxe',
+    'Handaxe',
+    'Javelin',
+    'Javelin',
+    'Javelin',
+    'Javelin',
+    "Explorer's Pack",
+  ],
+  Bard: ['Leather Armor', 'Rapier', 'Dagger', 'Lute', "Entertainer's Pack"],
+  Cleric: [
+    'Scale Mail',
+    'Shield',
+    'Mace',
+    'Crossbow, light',
+    'Amulet (holy symbol)',
+    "Priest's Pack",
+  ],
+  Druid: [
+    'Leather Armor',
+    'Shield',
+    'Scimitar',
+    'Sprig of mistletoe (druidic focus)',
+    "Explorer's Pack",
+  ],
+  Fighter: [
+    'Chain Mail',
+    'Shield',
+    'Longsword',
+    'Handaxe',
+    'Handaxe',
+    'Crossbow, light',
+    "Dungeoneer's Pack",
+  ],
+  Monk: [
+    'Shortsword',
+    'Dart',
+    'Dart',
+    'Dart',
+    'Dart',
+    'Dart',
+    'Dart',
+    'Dart',
+    'Dart',
+    'Dart',
+    'Dart',
+    "Explorer's Pack",
+  ],
+  Paladin: [
+    'Chain Mail',
+    'Shield',
+    'Longsword',
+    'Javelin',
+    'Javelin',
+    'Javelin',
+    'Javelin',
+    'Javelin',
+    'Amulet (holy symbol)',
+    "Priest's Pack",
+  ],
+  Ranger: ['Leather Armor', 'Shortsword', 'Shortsword', 'Longbow', "Explorer's Pack"],
+  Rogue: [
+    'Leather Armor',
+    'Rapier',
+    'Dagger',
+    'Dagger',
+    "Thieves' Tools",
+    'Shortbow',
+    "Burglar's Pack",
+  ],
+  Sorcerer: ['Dagger', 'Dagger', 'Crossbow, light', 'Component pouch', "Dungeoneer's Pack"],
+  Warlock: [
+    'Leather Armor',
+    'Dagger',
+    'Dagger',
+    'Quarterstaff',
+    'Crossbow, light',
+    'Component pouch',
+    "Scholar's Pack",
+  ],
+  Wizard: ['Dagger', 'Quarterstaff', 'Spellbook', 'Component pouch', "Scholar's Pack"],
 };
 
 /** L1 prepared spells the wizard would send (comma-joined names), by class. */
@@ -1063,8 +1133,7 @@ describeWithDb('character create every class (#388)', () => {
     expect(stats.armorClass).toBe(15);
   });
 
-  it('gives a Wild Magic sorcerer no Draconic Resilience on create (#899)', async () => {
-    // Same body, other origin: HP = 6 + 3 + 1 = 10; AC = 10 + DEX (+2) = 12.
+  it('refuses a Wild Magic sorcerer, which has nothing in the game (#2413)', async () => {
     const res = await request(
       '/v1/characters',
       'POST',
@@ -1073,18 +1142,8 @@ describeWithDb('character create every class (#388)', () => {
         'L1 Wild Magic Sorcerer 899',
       ),
     );
-    const text = await res.text();
-    expect(res.status, text.slice(0, 300)).toBe(201);
-    const { id } = JSON.parse(text) as { id: string };
-    createdIds.push(id);
-
-    const [stats] = await db
-      .select()
-      .from(characterStats)
-      .where(eq(characterStats.characterId, id));
-    expect(stats.maxHitPoints).toBe(10);
-    expect(stats.currentHitPoints).toBe(10);
-    expect(stats.armorClass).toBe(12);
+    expect(res.status, await res.clone().text()).toBe(400);
+    expect(await res.text()).toContain('can only take Draconic Bloodline');
   });
 
   it('creates a level-3 Fighter with level-3 HP, not level-1 HP (#829)', async () => {
@@ -2818,6 +2877,6 @@ describeWithDb('starter template spells (#1025)', () => {
     createdIds.push(id);
 
     const [row] = await db.select().from(characters).where(eq(characters.id, id));
-    expect(row.knownSpells).toBe('alarm, animal-friendship, cure-wounds');
+    expect(row.knownSpells).toBe('cure-wounds, goodberry, speak-with-animals');
   });
 });

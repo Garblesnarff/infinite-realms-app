@@ -54,6 +54,35 @@ export async function spellRefResolver(): Promise<(ref: string) => string | unde
 }
 
 /**
+ * #2373: reads the refs of a comma list as spells of the catalog, each spell once, with the name
+ * that the client's catalog knows it by. A list holds names, slugs or, in an old hero, uuids. A ref
+ * that the catalog does not have stays as it is written, so no spell drops out. The key is the
+ * catalog id; `id` is that id for a name, and the slug for a slug.
+ */
+export async function spellListReader(): Promise<
+  (refs: readonly string[]) => Map<string, { id: string; name: string }>
+> {
+  const resolve = await spellRefResolver();
+  const names = new Map(
+    (await db.select({ id: spells.id, name: spells.name }).from(spells)).map((row) => [
+      row.id,
+      row.name,
+    ]),
+  );
+  return (refs) => {
+    const read = new Map<string, { id: string; name: string }>();
+    for (const ref of refs) {
+      const found = resolve(ref)?.toLowerCase() ?? ref;
+      const key = RETIRED_SPELL_ID_TO_CANONICAL[found] ?? found;
+      const name = names.get(key) ?? ref;
+      const isSlug = ref === slugForLookup(ref) && !SPELL_UUID.test(ref);
+      if (!read.has(key)) read.set(key, { id: isSlug ? ref : key, name });
+    }
+    return read;
+  };
+}
+
+/**
  * #1896: the client sends a spell outside its id map as the spell's slug ("longstrider"). Each
  * slug resolves to its `spells` row by name. A slug no row matches fails the save with a clear
  * message; it never drops out of the save.

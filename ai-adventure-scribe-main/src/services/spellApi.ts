@@ -5,6 +5,7 @@ import type { Spell } from '@/types/character';
 import { fetchWithAuth } from '@/infrastructure/api/rest-client';
 import { waitForAuth } from '@/lib/auth-gate';
 import logger from '@/lib/logger';
+import { plainSpellText } from '@/utils/spell-text';
 
 interface SpellProgression {
   character_level: number;
@@ -88,7 +89,7 @@ export function convertApiSpellToSpell(apiSpell: ServerSpell): Spell {
     components_material: apiSpell.material,
     material_components: apiSpell.materialComponents || '',
     duration: apiSpell.duration,
-    description: apiSpell.description,
+    description: plainSpellText(apiSpell.description),
     concentration: apiSpell.concentration,
     ritual: apiSpell.ritual,
     damage: apiSpell.damageEffect || '',

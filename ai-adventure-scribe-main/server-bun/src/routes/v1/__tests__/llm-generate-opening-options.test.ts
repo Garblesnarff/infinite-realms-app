@@ -14,6 +14,10 @@ import { Elysia } from 'elysia';
 
 let generatedResult: Record<string, unknown> = { text: '', provider: 'openrouter', model: 't/m' };
 
+// The caller owns the session here; session-owner.real-db.test.ts has the owner check itself.
+mock.module('../../../services/session/session-owner.js', () => ({
+  ownsSession: async () => true,
+}));
 mock.module('../../../lib/auth.js', () => ({
   authenticateRequest: async () => ({
     user: { userId: 'opening-user', email: 'opening@example.test', plan: 'free' },
@@ -120,8 +124,7 @@ async function generateOpening(text: string): Promise<{ text?: string; parsed?: 
   return (await res.json()) as { text?: string; parsed?: boolean };
 }
 
-const occurrences = (haystack: string, needle: string): number =>
-  haystack.split(needle).length - 1;
+const occurrences = (haystack: string, needle: string): number => haystack.split(needle).length - 1;
 
 describe('POST /v1/llm/generate — opening options (#864 reopened)', () => {
   it('delivers each opening choice once when the model wrote them into the text too', async () => {

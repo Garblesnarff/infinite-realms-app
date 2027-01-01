@@ -184,6 +184,8 @@ describe('the hero picker of a campaign (#2314)', () => {
     vi.spyOn(userDataApi, 'listSessions').mockImplementation((async (filter?: {
       starterOnly?: boolean;
     }) => (filter?.starterOnly ? [] : [session('here', 'Bea')])) as never);
+    // Bea ended her session here by hand, so the picker asks whether her story goes on (#2383).
+    vi.spyOn(userDataApi, 'fetchSessionFallenState').mockResolvedValue(null);
   });
 
   it('Free: a hero of another campaign needs Legend; one who played here or has no campaign does not', async () => {

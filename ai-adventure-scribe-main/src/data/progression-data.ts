@@ -86,7 +86,7 @@ export const multiclassProficiencies: Record<
   bard: {
     armor: ['Light armor'],
     weapons: ['Simple weapons', 'Hand crossbows', 'Longswords', 'Rapiers', 'Shortswords'],
-    tools: ['One musical instrument of your choice'],
+    tools: ['One musical instrument'],
     skillChoices: ['Any'],
     numSkillChoices: 1,
   },

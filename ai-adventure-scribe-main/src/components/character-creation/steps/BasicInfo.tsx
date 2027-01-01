@@ -1,6 +1,7 @@
 import { Sparkles, User, AlertCircle } from 'lucide-react';
 import React, { useState } from 'react';
 
+import { StepNeeds } from '../wizard/step-needs';
 import { getCharacterNameError } from '../wizard/validation-rules';
 
 import { Card } from '@/components/ui/card';
@@ -116,6 +117,7 @@ const BasicInfo: React.FC = () => {
                 <span>{nameError}</span>
               </div>
             )}
+            {!nameError && <StepNeeds at="name" />}
             {duplicate && (
               <div
                 id="name-duplicate-warning"

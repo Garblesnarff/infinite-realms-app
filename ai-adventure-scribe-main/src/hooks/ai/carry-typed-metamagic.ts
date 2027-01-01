@@ -4,6 +4,7 @@ import { isEngineMetamagic } from '../../../shared/metamagic-options';
 import type { StructuredCombatAction } from '@/services/combat/combat-action-executor';
 
 import { playerCombatSpellLabel } from '@/services/combat/player-combat-spell';
+import { readTypedAttackRider } from '@/services/combat/typed-attack-rider';
 import { slugify } from '@/utils/slug';
 
 interface SeatedCreature {
@@ -31,9 +32,18 @@ export function carryTypedMetamagic(
   const hero = participants.find(
     (participant) => heroCharacterId && participant.characterId === heroCharacterId,
   );
-  if (!hero || !Array.isArray(known)) return actions;
+  if (!hero) return actions;
   const isHero = (actorId: string): boolean =>
     actorId === hero.id || actorId === slugify(hero.name ?? '');
+  // #2261: "I recklessly attack", "I smite it": the hero's first attack carries the words.
+  const rider = readTypedAttackRider(message);
+  const attackAt = rider
+    ? actions.findIndex((each) => each?.action_type === 'attack' && isHero(each.actor_id))
+    : -1;
+  if (rider && attackAt >= 0) {
+    return actions.map((each, at) => (at === attackAt ? { ...each, typed_rider: rider } : each));
+  }
+  if (!Array.isArray(known)) return actions;
   const creatures = participants.map((participant) => participant.name ?? '');
   for (const [index, action] of actions.entries()) {
     if (action?.action_type !== 'cast_spell' || !action.spell_id || !isHero(action.actor_id)) {

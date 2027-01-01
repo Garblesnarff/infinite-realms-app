@@ -1,4 +1,5 @@
 import { openRouterService, type UploadOptions } from './openrouter-service';
+import { requestPicture } from './picture-request';
 
 import type { Character } from '@/types/character';
 
@@ -112,12 +113,14 @@ export async function generateSceneImage(req: SceneImageRequest): Promise<SceneI
     promptLen: prompt.length,
     referenceCount: referenceBase64s.length,
   });
-  const base64 = await openRouterService.generateImage({
-    prompt,
-    model,
-    referenceImages: referenceBase64s.length > 0 ? referenceBase64s : undefined,
-    sessionId: req.sessionId,
-  });
+  const base64 = await requestPicture(() =>
+    openRouterService.generateImage({
+      prompt,
+      model,
+      referenceImages: referenceBase64s.length > 0 ? referenceBase64s : undefined,
+      sessionId: req.sessionId,
+    }),
+  );
 
   const uploadedUrl = await openRouterService.uploadImage(
     base64,

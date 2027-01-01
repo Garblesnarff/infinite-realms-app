@@ -8,6 +8,34 @@
 import type { ClassFeature, CharacterResources } from '@/types/combat';
 import type { ClassFeatureName } from '@/types/combat-features';
 
+/** A feature with no count of its own (#2261: the ones that work and were not on the sheet). */
+function passive(
+  className: string,
+  level: number,
+  name: ClassFeatureName,
+  displayName: string,
+  description: string,
+): ClassFeature {
+  return {
+    name,
+    displayName,
+    description,
+    className,
+    level,
+    type: 'passive',
+    usesPerRest: 'none',
+  };
+}
+
+const extraAttack = (className: string): ClassFeature =>
+  passive(
+    className,
+    5,
+    'extra_attack',
+    'Extra Attack',
+    'When you take the Attack action, you can attack twice.',
+  );
+
 /**
  * Get class features for a given class and level
  */
@@ -42,6 +70,26 @@ export const CLASS_FEATURES_MAP: Record<string, (level: number) => ClassFeature[
         usesPerRest: 'none',
       });
     }
+
+    if (level >= 2) {
+      features.push(
+        passive(
+          'barbarian',
+          2,
+          'reckless_attack',
+          'Reckless Attack',
+          'On your first attack of a turn you can attack without care. Your Strength melee attacks have advantage that turn, and attacks on you have advantage until your next turn.',
+        ),
+        passive(
+          'barbarian',
+          2,
+          'danger_sense',
+          'Danger Sense',
+          'You have advantage on Dexterity saves against effects you can see, unless you are blinded, deafened or unable to act.',
+        ),
+      );
+    }
+    if (level >= 5) features.push(extraAttack('barbarian'));
 
     return features;
   },
@@ -97,6 +145,18 @@ export const CLASS_FEATURES_MAP: Record<string, (level: number) => ClassFeature[
       });
     }
 
+    if (level >= 2) {
+      features.push(
+        passive(
+          'rogue',
+          2,
+          'cunning_action',
+          'Cunning Action',
+          'On your turn you can Dash, Disengage or Hide with your bonus action.',
+        ),
+      );
+    }
+
     return features;
   },
 
@@ -132,6 +192,8 @@ export const CLASS_FEATURES_MAP: Record<string, (level: number) => ClassFeature[
         currentUses: level >= 17 ? 2 : 1,
       });
     }
+
+    if (level >= 5) features.push(extraAttack('fighter'));
 
     return features;
   },
@@ -193,6 +255,8 @@ export const CLASS_FEATURES_MAP: Record<string, (level: number) => ClassFeature[
       });
     }
 
+    if (level >= 5) features.push(extraAttack('paladin'));
+
     return features;
   },
 
@@ -251,6 +315,8 @@ export const CLASS_FEATURES_MAP: Record<string, (level: number) => ClassFeature[
       });
     }
 
+    if (level >= 5) features.push(extraAttack('monk'));
+
     return features;
   },
 
@@ -270,6 +336,73 @@ export const CLASS_FEATURES_MAP: Record<string, (level: number) => ClassFeature[
         maxUses: level < 5 ? 2 : level < 15 ? 3 : 4,
         currentUses: level < 5 ? 2 : level < 15 ? 3 : 4,
       });
+    }
+
+    if (level >= 2) {
+      features.push(
+        passive(
+          'bard',
+          2,
+          'jack_of_all_trades',
+          'Jack of All Trades',
+          'You add half your proficiency bonus, rounded down, to ability checks that do not have it already. This counts for initiative too.',
+        ),
+      );
+    }
+    if (level >= 3) {
+      features.push(
+        passive(
+          'bard',
+          3,
+          'expertise',
+          'Expertise',
+          'Your proficiency bonus counts twice on checks with the two skills you picked.',
+        ),
+      );
+    }
+
+    return features;
+  },
+
+  ranger: (level: number) => {
+    const features: ClassFeature[] = [];
+
+    if (level >= 1) {
+      features.push(
+        passive(
+          'ranger',
+          1,
+          'favored_enemy',
+          'Favored Enemy',
+          'You have studied one kind of creature and know its ways.',
+        ),
+        passive(
+          'ranger',
+          1,
+          'natural_explorer',
+          'Natural Explorer',
+          'You know one kind of land well.',
+        ),
+      );
+    }
+    if (level >= 5) features.push(extraAttack('ranger'));
+
+    return features;
+  },
+
+  warlock: (level: number) => {
+    const features: ClassFeature[] = [];
+
+    if (level >= 1) {
+      features.push(
+        passive(
+          'warlock',
+          1,
+          'pact_magic',
+          'Pact Magic',
+          'Your Warlock spell slots come back after a short rest or a long rest.',
+        ),
+      );
     }
 
     return features;

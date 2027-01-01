@@ -11,6 +11,7 @@ import {
   testId,
   grantLegendPlan,
 } from '../../../services/__tests__/fixtures/real-db.ts';
+import { buildCombatWeaponOptions } from '../../../services/combat/combat-weapon-options';
 
 import type * as CombatData from '../../../services/combat/data-access';
 
@@ -58,6 +59,7 @@ const { transformEquipmentForStorage } = await clientModule('utils/characterTran
 const { prepareCharacterPayload } = await clientModule('services/user-data-payload-helpers');
 const { characterEquipment } = await import('../../../../../db/schema/index');
 let listCarriedWeaponProfiles: typeof CombatData.listCarriedWeaponProfiles;
+let listEquippedWeaponProfiles: typeof CombatData.listEquippedWeaponProfiles;
 
 describeWithDb('#260 creation package ammunition', () => {
   let app: any;
@@ -65,7 +67,7 @@ describeWithDb('#260 creation package ammunition', () => {
   beforeAll(async () => {
     userId = testId('ammo-260');
     await grantLegendPlan(userId);
-    ({ listCarriedWeaponProfiles } = await importWithRealDb(
+    ({ listCarriedWeaponProfiles, listEquippedWeaponProfiles } = await importWithRealDb(
       () => import('../../../services/combat/data-access'),
     ));
     const modules = await importWithRealDb(async () => ({
@@ -137,6 +139,28 @@ describeWithDb('#260 creation package ammunition', () => {
         p.name.toLowerCase().includes(weapon),
       );
       expect(empty?.missingAmmunition).toBe(kind);
+
+      // #2383: the equipped list is what the Attack button is built from. It says the same, so a
+      // weapon that can hit comes first.
+      await realDb()
+        .update(characterEquipment)
+        .set({ equipped: true })
+        .where(eq(characterEquipment.id, empty!.id));
+      const equipped = await listEquippedWeaponProfiles({ characterId: id });
+      const inHand = equipped.find((p) => p.id === empty!.id)!;
+      expect(inHand.missingAmmunition).toBe(kind);
+      const club = { ...inHand, id: 'club', name: 'Club', missingAmmunition: undefined };
+      expect(
+        buildCombatWeaponOptions([inHand, club], () => [{ targetId: 'foe', legal: true }]).map(
+          (option) => option.weaponId,
+        ),
+      ).toEqual(['club', inHand.id]);
+      await realDb()
+        .update(characterEquipment)
+        .set({ quantity: 1 })
+        .where(eq(characterEquipment.id, ammo!.id));
+      const loaded = await listEquippedWeaponProfiles({ characterId: id });
+      expect(loaded.find((p) => p.id === inHand.id)?.missingAmmunition).toBeUndefined();
     });
   }
 });

@@ -2,6 +2,7 @@ import { Elysia, t } from 'elysia';
 
 import { AppError } from '../../lib/errors.js';
 import { requireAuth } from '../../middleware/auth.js';
+import { planRateLimit } from '../../middleware/rate-limit.js';
 import {
   JOURNAL_FACT_TYPES,
   MAX_JOURNAL_FACTS,
@@ -38,6 +39,8 @@ const ALLOWED_MEMORY_TYPES = [
 const isAllowedMemoryType = (value: string) =>
   ALLOWED_MEMORY_TYPES.includes(value as (typeof ALLOWED_MEMORY_TYPES)[number]);
 
+/** The game sends one memory for each request; a DM reply that lists memories sends a few. */
+const MAX_MEMORIES_PER_REQUEST = 10;
 // No `embedding` field: the server owns embeddings now (#1822). A client-supplied vector was
 // how the browser was expected to fill this column, and in nine months of production it never
 // once did. Accepting one again would also let a caller write a vector of any width or model
@@ -107,50 +110,6 @@ export const memoryRoutes = new Elysia({ prefix: '/v1/memories' })
         min_narrative_weight: t.Optional(t.Number({ minimum: 1, maximum: 10 })),
         top: t.Optional(t.Boolean()),
       }),
-    },
-  )
-  .post(
-    '/',
-    async ({ body, user, set }) => {
-      const payload = Array.isArray(body) ? body : [body];
-      const invalidType = payload
-        .map((memory) => memory.type)
-        .find((value) => value !== undefined && !isAllowedMemoryType(value));
-
-      if (invalidType) {
-        set.status = 422;
-        return {
-          error: 'Invalid memory type',
-          reason: `type must be one of ${ALLOWED_MEMORY_TYPES.join(', ')}; received "${invalidType}"`,
-        };
-      }
-
-      // Rows come back with a null embedding: MemoryService.insert() fires the embedding
-      // write after the INSERT commits rather than making this response wait on it.
-      const inserted = await MemoryService.insert(
-        payload.map((memory) => ({
-          id: memory.id,
-          campaignId: memory.campaign_id,
-          sessionId: memory.session_id,
-          type: memory.type,
-          memoryType: memory.memory_type,
-          subcategory: memory.subcategory,
-          content: memory.content,
-          importance: memory.importance,
-          narrativeWeight: memory.narrative_weight,
-          context: memory.context,
-          metadata: memory.metadata,
-          emotionalTone: memory.emotional_tone,
-          storyArc: memory.story_arc,
-          proseQuality: memory.prose_quality,
-          chapterMarker: memory.chapter_marker,
-        })),
-        user!.userId,
-      );
-      return inserted.map(mapMemory);
-    },
-    {
-      body: t.Union([memorySchema, t.Array(memorySchema, { minItems: 1, maxItems: 50 })]),
     },
   )
   .get('/:id', async ({ params, user }) =>
@@ -242,5 +201,55 @@ export const memoryRoutes = new Elysia({ prefix: '/v1/memories' })
         limit: t.Number({ minimum: 1, maximum: 100 }),
         threshold: t.Number({ minimum: 0, maximum: 1 }),
       }),
+    },
+  )
+  // Registered last: a limiter in the middle of the chain would also hold back the reads above.
+  .use(planRateLimit('memories'))
+  .post(
+    '/',
+    async ({ body, user, set }) => {
+      const payload = Array.isArray(body) ? body : [body];
+      const invalidType = payload
+        .map((memory) => memory.type)
+        .find((value) => value !== undefined && !isAllowedMemoryType(value));
+
+      if (invalidType) {
+        set.status = 422;
+        return {
+          error: 'Invalid memory type',
+          reason: `type must be one of ${ALLOWED_MEMORY_TYPES.join(', ')}; received "${invalidType}"`,
+        };
+      }
+
+      // Rows come back with a null embedding: MemoryService.insert() fires the embedding
+      // write after the INSERT commits rather than making this response wait on it.
+      const inserted = await MemoryService.insert(
+        payload.map((memory) => ({
+          id: memory.id,
+          campaignId: memory.campaign_id,
+          sessionId: memory.session_id,
+          type: memory.type,
+          memoryType: memory.memory_type,
+          subcategory: memory.subcategory,
+          content: memory.content,
+          importance: memory.importance,
+          narrativeWeight: memory.narrative_weight,
+          context: memory.context,
+          metadata: memory.metadata,
+          emotionalTone: memory.emotional_tone,
+          storyArc: memory.story_arc,
+          proseQuality: memory.prose_quality,
+          chapterMarker: memory.chapter_marker,
+        })),
+        user!.userId,
+        { countEmbeddings: { plan: user!.plan } },
+      );
+      return inserted.map(mapMemory);
+    },
+    {
+      body: t.Union([
+        memorySchema,
+        t.Array(memorySchema, { minItems: 1, maxItems: MAX_MEMORIES_PER_REQUEST }),
+      ]),
     },
   );

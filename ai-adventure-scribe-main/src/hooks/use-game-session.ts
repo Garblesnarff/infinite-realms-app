@@ -30,7 +30,7 @@
 // ============================
 // SDK/library imports
 // ============================
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { type SetStateAction, useState, useEffect, useCallback, useRef, useMemo } from 'react';
 
 // ============================
 // External integrations
@@ -81,6 +81,7 @@ export type { ExtendedGameSession, SessionStateUpdater, SessionState };
  *   setSessionData: (data: ExtendedGameSession | null) => void,
  *   sessionId: string | null,
  *   sessionState: 'active' | 'expired' | 'ending' | 'loading' | 'error' | 'idle',
+ *   startedSessionId: string | null,
  *   updateGameSessionState: (newState: SessionStateUpdater) => Promise<void>,
  *   createGameSession: (campId: string, charId: string) => Promise<string | null>,
  *   isSessionReady: () => boolean
@@ -96,12 +97,21 @@ export const useGameSession = (
   continueNew?: boolean,
   reinitKey?: string,
 ) => {
-  const [sessionData, setSessionData] = useState<ExtendedGameSession | null>(null);
+  const [sessionData, renderSessionData] = useState<ExtendedGameSession | null>(null);
+  // #2344: React runs a state updater at once only when nothing is queued. A save reads the session
+  // in its updater, so every write goes through this copy, where the updater always runs at once.
+  const sessionDataRef = useRef<ExtendedGameSession | null>(null);
+  const setSessionData = useCallback((next: SetStateAction<ExtendedGameSession | null>): void => {
+    sessionDataRef.current = typeof next === 'function' ? next(sessionDataRef.current) : next;
+    renderSessionData(sessionDataRef.current);
+  }, []);
   const [sessionState, setSessionState] = useState<SessionState>('idle');
   const { toast } = useToast();
 
   const currentSessionId = sessionData?.id || null;
   const mountedRef = useRef(true);
+  // #2344: the last session that this page started. A start can change the hero on the server.
+  const [startedSessionId, setStartedSessionId] = useState<string | null>(null);
 
   // Set mounted state
   useEffect(() => {
@@ -127,23 +137,26 @@ export const useGameSession = (
    *
    * @param {ExtendedGameSession | null} data - The session data to set
    */
-  const safeSetSessionData = useCallback((data: ExtendedGameSession | null) => {
-    // Guard: Allow null to clear session
-    if (data === null) {
-      setSessionData(null);
-      return;
-    }
+  const safeSetSessionData = useCallback(
+    (data: ExtendedGameSession | null) => {
+      // Guard: Allow null to clear session
+      if (data === null) {
+        setSessionData(null);
+        return;
+      }
 
-    // Guard: Validate session data before setting
-    if (!isValidSession(data)) {
-      logger.warn('⚠️ [safeSetSessionData] Attempted to set invalid session data', {
-        providedData: data,
-      });
-      return;
-    }
+      // Guard: Validate session data before setting
+      if (!isValidSession(data)) {
+        logger.warn('⚠️ [safeSetSessionData] Attempted to set invalid session data', {
+          providedData: data,
+        });
+        return;
+      }
 
-    setSessionData(data);
-  }, []);
+      setSessionData(data);
+    },
+    [setSessionData],
+  );
 
   /**
    * Helper to check if session is ready for operations.
@@ -173,6 +186,7 @@ export const useGameSession = (
     mountedRef,
     toastRef,
     starterCampaignId,
+    onSessionStarted: setStartedSessionId,
   });
 
   // Extracted initialization logic
@@ -190,6 +204,7 @@ export const useGameSession = (
     toast,
     mountedRef,
     onForceNewSessionCreated,
+    onSessionStarted: setStartedSessionId,
   });
 
   return useMemo(
@@ -198,6 +213,7 @@ export const useGameSession = (
       setSessionData: safeSetSessionData, // Safe setter with validation
       sessionId: currentSessionId,
       sessionState,
+      startedSessionId,
       updateGameSessionState,
       createGameSession, // Expose create if manual creation is ever needed
       isSessionReady, // Helper to check if session is ready for operations
@@ -207,6 +223,7 @@ export const useGameSession = (
       safeSetSessionData,
       currentSessionId,
       sessionState,
+      startedSessionId,
       updateGameSessionState,
       createGameSession,
       isSessionReady,

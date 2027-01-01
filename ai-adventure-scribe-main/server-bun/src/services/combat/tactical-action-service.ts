@@ -1,3 +1,4 @@
+import { markDeadOnBoard } from './board-vitals.js';
 import { mapActionTarget } from './combat-entry-gate.js';
 import { trackCombatEvent } from './combat-events.js';
 import {
@@ -358,7 +359,10 @@ export async function consumeTacticalMapContext(sessionId: string): Promise<{
     const silentTurns = map ? (facts.length ? 0 : (map.dmSilentTurns ?? 0) + 1) : 0;
     if (map) map.dmSilentTurns = silentTurns;
     assignEntitySlugs(state.entities);
-    if (map) assignEntitySlugs(map.entities);
+    if (map) {
+      assignEntitySlugs(map.entities);
+      await markDeadOnBoard(map, tx);
+    }
     for (const target of activeRow && activeRow.id !== row.id ? [row, activeRow] : [row]) {
       if (target.active || facts.length || actions.length || correction) {
         await tx
@@ -384,6 +388,8 @@ export async function readTacticalMapForTelling(
   const latest = await loadLatestTacticalMapRow(sessionId);
   const map = latest?.active ? latest.state : await loadActiveTacticalMap(sessionId);
   if (map) assignEntitySlugs(map.entities);
+  // The kill that is being told is as new as this board (#2253).
+  if (map && latest?.active) await markDeadOnBoard(map);
   const out = latest?.state.pendingDmDelivery;
   const untold = out && out.expiresAt > Date.now() ? out : null;
   const facts = untold?.facts ?? [];

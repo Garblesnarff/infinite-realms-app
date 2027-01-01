@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { useMessageSendQueue } from '../use-message-send-queue';
 
+import { CharacterProvider } from '@/contexts/CharacterContext';
+
 vi.mock('@/lib/logger', () => ({
   default: { info: vi.fn(), error: vi.fn(), warn: vi.fn(), debug: vi.fn() },
 }));
@@ -23,7 +25,7 @@ function holdSends() {
 
 describe('the player send queue (#2305)', () => {
   it('plays a second identical Cast during the first as the same turn, not a new one', async () => {
-    const { result } = renderHook(() => useMessageSendQueue());
+    const { result } = renderHook(() => useMessageSendQueue(), { wrapper: CharacterProvider });
     const { sent, releases, send } = holdSends();
     result.current.actualSendMessageRef.current = send;
 
@@ -43,7 +45,7 @@ describe('the player send queue (#2305)', () => {
   });
 
   it('still sends the same cantrip again once the first turn has finished', async () => {
-    const { result } = renderHook(() => useMessageSendQueue());
+    const { result } = renderHook(() => useMessageSendQueue(), { wrapper: CharacterProvider });
     const { sent, releases, send } = holdSends();
     result.current.actualSendMessageRef.current = send;
 
@@ -68,7 +70,7 @@ describe('the player send queue (#2305)', () => {
   });
 
   it('keeps different messages queued behind one another', async () => {
-    const { result } = renderHook(() => useMessageSendQueue());
+    const { result } = renderHook(() => useMessageSendQueue(), { wrapper: CharacterProvider });
     const { sent, releases, send } = holdSends();
     result.current.actualSendMessageRef.current = send;
 

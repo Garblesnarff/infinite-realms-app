@@ -8,6 +8,7 @@ import type { Character } from '@/types/character';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Z_INDEX } from '@/constants/z-index';
+import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
 import { calculateProficiencyBonus } from '@/utils/character/basic-math';
 
 interface CharacterCardHoverContentProps {
@@ -67,8 +68,9 @@ const CharacterCardHoverContent = ({
         {/* Avatar Display */}
         {character.avatar_url && (
           <div className="flex justify-center mb-3">
-            <img
-              src={character.avatar_url}
+            <SmallPicture
+              source={character.avatar_url}
+              pixels={[240, 240]}
               alt={`${character.name} avatar`}
               className="w-20 h-20 rounded-full object-cover border-4 border-infinite-gold/80 shadow-lg shadow-infinite-gold/50 transition-all duration-300 hover:scale-110 hover:border-infinite-purple hover:shadow-infinite-purple/70"
             />

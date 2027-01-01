@@ -15,6 +15,7 @@ import type { ReactElement } from 'react';
 const state = vi.hoisted(() => ({
   campaign: null as StarterCampaign | null,
   user: null as { id: string } | null,
+  userPlan: null as string | null,
   templates: [] as StarterCharacterTemplate[],
   templatesLoading: false,
   templatesError: null as Error | null,
@@ -26,6 +27,12 @@ const state = vi.hoisted(() => ({
   listCharacters: vi.fn(),
   fetchSessionCompletionState: vi.fn(),
   fetchSessionFallenState: vi.fn(),
+  fetchWhenIdle: vi.fn(),
+  loadGamePage: vi.fn(),
+}));
+vi.mock('@/routes/early-code', () => ({
+  fetchWhenIdle: state.fetchWhenIdle,
+  loadGamePage: state.loadGamePage,
 }));
 
 vi.mock('@/hooks/use-starter-campaigns', () => ({
@@ -39,7 +46,13 @@ vi.mock('@/hooks/use-starter-character-templates', () => ({
     retry: state.retry,
   }),
 }));
-vi.mock('@/contexts/AuthContext', () => ({ useAuth: () => ({ user: state.user }) }));
+vi.mock('@/contexts/AuthContext', () => ({
+  useAuth: () => ({ user: state.user, userPlan: state.userPlan }),
+}));
+// The card has its own reads and its own test: campaign-page-continue-2402.test.tsx.
+vi.mock('@/features/campaign/components/list/ContinueStoryCard', () => ({
+  ContinueStoryCard: () => null,
+}));
 vi.mock('@/services/starter-campaign-bootstrap', () => ({
   resolveOrCreateStarterCampaign: state.resolveOrCreate,
 }));
@@ -169,6 +182,7 @@ beforeEach(() => {
   document.body.classList.remove('ir-table-look');
   state.campaign = null;
   state.user = null;
+  state.userPlan = null;
   state.templates = [];
   state.templatesLoading = false;
   state.templatesError = null;
@@ -189,6 +203,23 @@ beforeEach(() => {
   navTarget.pathname = '';
   navTarget.search = '';
   navTarget.hash = '';
+});
+
+// #2393: the page says "Single session"; a Free player learns the size of a day before he starts.
+describe('CampaignDetailPage: the size of Free', () => {
+  it.each([
+    ['a visitor', null, null, true],
+    ['a Free player', { id: 'u1' }, 'free', true],
+    ['a Legend', { id: 'u1' }, 'pro', false],
+    ['a player whose plan is not known', { id: 'u1' }, null, false],
+  ])('is told to the right reader: %s', (_name, user, plan, told) => {
+    Object.assign(state, { user, userPlan: plan, campaign: campaign({}) });
+    renderPage();
+    const line = screen.queryByText(
+      'Free: up to 15 story turns a day. You can go on tomorrow, right where you stopped.',
+    );
+    expect(Boolean(line)).toBe(told);
+  });
 });
 
 describe('CampaignDetailPage "The story" Read more (#2281, #89, #1432 item 2)', () => {
@@ -1483,6 +1514,27 @@ describe('CampaignDetailPage heroes (#89)', () => {
     expect(screen.queryByText('We could not start the adventure.')).not.toBeInTheDocument();
   });
 
+  it('brings the start-failed message to the player who pressed at the end of the section (#2344)', async () => {
+    const seen: Array<string | null> = [];
+    const scroll = vi.fn(function (this: Element) {
+      seen.push(this.textContent);
+    });
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      state.campaign = campaign({});
+      state.user = { id: 'u1' };
+      state.templates = [template()];
+      state.seed.mockRejectedValue(new Error('nope'));
+      renderPage();
+      fireEvent.click(screen.getByText('Play as Bram'));
+      await screen.findByText('We could not start the adventure.');
+      expect(seen).toEqual([expect.stringContaining('We could not start the adventure.')]);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it('shows the start-failed banner with a retry that succeeds', async () => {
     state.campaign = campaign({});
     state.user = { id: 'u1' };
@@ -1586,5 +1638,22 @@ describe('CampaignDetailPage document title (#1605)', () => {
       const footerText = screen.getByText(/All rights reserved\./);
       expect(footerText.querySelector('a')).toHaveClass('min-h-11');
     });
+  });
+});
+
+describe("the game's code comes while the page is read (#2357)", () => {
+  it('asks for it once, when the heroes are on the page', () => {
+    state.fetchWhenIdle.mockClear();
+    state.campaign = campaign({});
+    state.templatesLoading = true;
+    const page = renderPage();
+    expect(state.fetchWhenIdle).not.toHaveBeenCalled();
+    page.unmount();
+
+    state.templatesLoading = false;
+    state.templates = [template(), template({ id: 't2', name: 'Ada' })];
+    renderPage();
+    expect(state.fetchWhenIdle).toHaveBeenCalledTimes(1);
+    expect(state.fetchWhenIdle).toHaveBeenCalledWith(state.loadGamePage);
   });
 });

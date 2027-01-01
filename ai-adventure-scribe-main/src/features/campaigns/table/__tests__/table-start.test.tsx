@@ -225,6 +225,44 @@ describe('Table start screens', () => {
       expect(screen.getByRole('alert')).toHaveTextContent('letters, spaces, apostrophes');
     },
   );
+  it('marks the chosen hero in words, and only that one (#2402)', () => {
+    render(
+      <HeroFan
+        templates={[hero('ada', 'Ada'), hero('bram', 'Bram')]}
+        disabled={false}
+        signedIn
+        vitals={() => ({ hp: 10, ac: 12 })}
+        onPlay={vi.fn()}
+      />,
+    );
+    const ada = screen.getByRole('button', { name: 'Choose Ada' });
+    const bram = screen.getByRole('button', { name: 'Choose Bram' });
+    expect(ada).toHaveTextContent('Chosen');
+    fireEvent.click(bram);
+    expect(bram).toHaveTextContent('Chosen');
+    expect(bram).toHaveAttribute('aria-pressed', 'true');
+    expect(ada).not.toHaveTextContent('Chosen');
+    expect(ada).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('says what "Play as" and "Start over" do, only when both are there (#2354)', () => {
+    const fan = (played: boolean): React.ReactElement => (
+      <HeroFan
+        vitals={() => ({ hp: 12, ac: 15 })}
+        templates={[hero('one', 'One')]}
+        disabled={false}
+        signedIn
+        canStartFresh={() => played}
+        onPlay={vi.fn()}
+      />
+    );
+    const line =
+      '“Play as One” lets you continue a game in progress. With none, it starts a new one. “Start over” always makes a new game. Your old games are kept.';
+    const { rerender } = render(fan(true));
+    expect(screen.getByText(line)).toBeInTheDocument();
+    rerender(fan(false));
+    expect(screen.queryByText(line)).toBeNull();
+  });
   it('states the real hero count under the fan', () => {
     const render1 = render(
       <HeroFan

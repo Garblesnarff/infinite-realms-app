@@ -2,6 +2,7 @@ import { Check, Users, Zap, ArrowRight } from 'lucide-react';
 import React from 'react';
 
 import { subraceChange } from '../wizard/changed-choice';
+import { StepNeeds } from '../wizard/step-needs';
 
 import type { CharacterRace, Subrace } from '@/types/character';
 
@@ -91,6 +92,8 @@ const SubraceSelection: React.FC = () => {
         </div>
       </Card>
 
+      <StepNeeds at="subrace" />
+
       {/* Subrace Options */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {offeredSubraces(currentRace).map((subrace) => {
@@ -179,19 +182,21 @@ const SubraceSelection: React.FC = () => {
                 )}
 
                 {/* Subrace Traits */}
-                <div>
-                  <h4 className="font-semibold mb-2">Subrace Traits</h4>
-                  <div className="space-y-1">
-                    {subrace.traits.map((trait, index) => (
-                      <div key={index} className="text-sm p-2 bg-muted/30 rounded">
-                        <span className="font-medium">{trait.split(':')[0]}:</span>
-                        <span className="text-muted-foreground ml-1">
-                          {trait.split(':')[1] || trait}
-                        </span>
-                      </div>
-                    ))}
+                {subrace.traits.length > 0 && (
+                  <div>
+                    <h4 className="font-semibold mb-2">Subrace Traits</h4>
+                    <div className="space-y-1">
+                      {subrace.traits.map((trait, index) => (
+                        <div key={index} className="text-sm p-2 bg-muted/30 rounded">
+                          <span className="font-medium">{trait.split(':')[0]}:</span>
+                          <span className="text-muted-foreground ml-1">
+                            {trait.split(':')[1] || trait}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {/* Cantrips */}
                 {subrace.cantrips && subrace.cantrips.length > 0 && (

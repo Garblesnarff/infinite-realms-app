@@ -131,4 +131,16 @@ describe('TacticalMapCanvas fight board (#1974)', () => {
     expect(calls.moveTo).toEqual(expect.arrayContaining([[150, 15]]));
     expect(calls.arc).toBe(2);
   });
+
+  it('draws a body under the creature that stands on it, and keeps every label (#2253)', () => {
+    const [hero, first, second] = map().entities;
+    const body = { ...first!, x: 0, isLiving: false };
+    render(
+      <TacticalMapCanvas
+        map={{ ...map(), entities: [hero!, body, second!] }}
+        onCellClick={() => {}}
+      />,
+    );
+    expect(calls.fillText.slice(-3)).toEqual(['G1', 'BR', 'G2']);
+  });
 });

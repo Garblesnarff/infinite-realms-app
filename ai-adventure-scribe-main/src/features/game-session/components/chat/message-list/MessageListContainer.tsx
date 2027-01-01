@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 
 import { DmLineAutoplay } from './DmLineAutoplay';
 import { isEngineRow } from './engine-line-model';
+import { foesRoundLine } from './foes-round';
 import { MessageRenderer } from './MessageRenderer';
 import { refusedPaymentsByReply } from './refused-payments';
 import { RollAutoCountdown } from './RollAutoCountdown';
@@ -27,6 +28,7 @@ import { NpcVoiceCastList } from '@/components/game/voice/NpcVoiceCastList';
 import { Button } from '@/components/ui/button';
 import { useCombat } from '@/contexts/CombatContext';
 import { isEngineTaggedRoll } from '@/contexts/game/dice-queue-visibility';
+import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
 import { RollTray } from '@/features/game-session/components/game/game-content/roll-tray-slot';
 import { SpellTargetSaveCard } from '@/features/game-session/components/game/SpellTargetSaveCard';
 import { useCombatEntryConfirmationHost } from '@/hooks/combat/use-combat-entry-confirmation-host';
@@ -43,6 +45,7 @@ import {
   previousEngineDividerKeys,
 } from '@/utils/combat-engine-blocks';
 import { withheldDmRollReplies } from '@/utils/dm-roll-recovery';
+import { repeatedDeathSaveRows } from '@/utils/repeated-death-save-rows';
 
 // #2132: text within this distance of the bottom counts as seen.
 const MORE_BELOW_PX = 24;
@@ -50,6 +53,8 @@ const MORE_BELOW_PX = 24;
 // pill needs the last 72 px of the stream's box. In a shorter box the pill would cover that line.
 const REPLY_FIRST_LINE_PX = 40;
 const MORE_BELOW_PILL_PX = 72;
+// On a phone the mark is a 36 px strip. The next page starts above it, with the line that it cut.
+const STRIP_AND_LINE_PX = 66;
 
 interface MessageListContainerProps {
   retryInFlight?: boolean;
@@ -145,6 +150,7 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
     // because this is where the queue is already rendered; see use-player-roll-host.
     usePlayerRollHost();
 
+    const foesRound = useMemo(() => foesRoundLine(messages), [messages]);
     const previousEngineKeys = useMemo(() => previousEngineDividerKeys(messages), [messages]);
 
     // Options saved with a message from before a combat end are stale once that fight is
@@ -250,8 +256,13 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
         typeof window !== 'undefined' &&
         typeof window.matchMedia === 'function' &&
         window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const strip = window.matchMedia?.('(max-width: 699px)').matches;
+      const page = strip
+        ? // In a very low box (a fight on a small phone) still a little.
+          Math.max(20, Math.min(el.clientHeight * 0.8, el.clientHeight - STRIP_AND_LINE_PX))
+        : el.clientHeight * 0.8;
       el.scrollTo({
-        top: el.scrollTop + el.clientHeight * 0.8,
+        top: el.scrollTop + page,
         behavior: reduced ? 'auto' : 'smooth',
       });
     };
@@ -280,8 +291,10 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
       // answered (#2280); the roll tray is what the player sees for that turn.
       const withheld = withheldDmRollReplies(messages);
       const shownWithReply = new Set([...refusedPayments.values()].flat());
+      const repeated = repeatedDeathSaveRows(messages);
       const transcriptMessages = messages.filter(
-        (message) => !withheld.has(message) && !shownWithReply.has(message),
+        (message) =>
+          !withheld.has(message) && !shownWithReply.has(message) && !repeated.has(message),
       );
       // #88: failed sends render after the real transcript. They join grouping
       // only — the dice, recovery, and engine hooks above still see real
@@ -400,8 +413,9 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
               ) : (
                 <div className="ir-ts-avatar flex-shrink-0 ml-3 mb-2">
                   {group.messages[0].characterAvatar ? (
-                    <img
-                      src={group.messages[0].characterAvatar}
+                    <SmallPicture
+                      source={group.messages[0].characterAvatar}
+                      pixels={[144, 144]}
                       alt="Character avatar"
                       className="w-10 h-10 rounded-full object-cover border-2 border-card"
                     />
@@ -462,6 +476,12 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
             </div>
           </div>
         ))}
+
+        {foesRound && (
+          <p className="hidden text-[15px] font-semibold leading-snug text-card-foreground max-[699px]:block [body.ir-table-look_&]:!text-[#2a1a0c]">
+            {foesRound}
+          </p>
+        )}
 
         <CombatEntryConfirmation confirmation={entryConfirmation} />
         <LethalActionConfirmation confirmation={lethalActionConfirmation} />
@@ -577,16 +597,20 @@ export const MessageListContainer: React.FC<MessageListContainerProps> = React.m
         )}
 
         {/* #2132: always in the stream, with no height. A new child would make the scroll hook
-            pin the bottom again, under a player who has just scrolled up. */}
-        <div className="pointer-events-none sticky bottom-4 z-10 !mt-0 flex h-0 items-end justify-center">
+            pin the bottom again, under a player who has just scrolled up. On a phone it is a strip
+            at the edge of the page: the pill lay on a line of the story (#2337). */}
+        <div className="pointer-events-none sticky bottom-4 z-10 !mt-0 flex h-0 items-end justify-center max-[699px]:-bottom-4 max-[699px]:-mx-4">
           {hasMoreBelow && !showNewMessagePill && (
-            <button
-              type="button"
-              onClick={scrollDownAPage}
-              className="pointer-events-auto rounded-full border border-white/10 bg-infinite-dark-lighter px-3 py-1 text-xs font-medium text-infinite-gold shadow-lg"
-            >
-              More below ↓
-            </button>
+            // The strip ends before the timeline, so no dot lies on the button.
+            <div className="contents max-[699px]:block max-[699px]:w-full max-[699px]:border-t max-[699px]:border-[#a9823f] max-[699px]:bg-[var(--ir-parchment-2)] max-[699px]:pr-11">
+              <button
+                type="button"
+                onClick={scrollDownAPage}
+                className="ir-hit-slop pointer-events-auto rounded-full border border-white/10 bg-infinite-dark-lighter px-3 py-1 text-xs font-medium text-infinite-gold shadow-lg max-[699px]:!min-h-9 max-[699px]:w-full max-[699px]:rounded-none max-[699px]:border-0 max-[699px]:bg-transparent max-[699px]:text-sm max-[699px]:text-[#2a1a0c] max-[699px]:shadow-none"
+              >
+                More below ↓
+              </button>
+            </div>
           )}
         </div>
       </>

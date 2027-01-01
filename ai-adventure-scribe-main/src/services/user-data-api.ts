@@ -126,6 +126,13 @@ export type SessionCompletionState = {
   summary: string;
 };
 
+/** #2373: from `readAdventureGains`. */
+export type AdventureGains = {
+  xp: number;
+  gold: number;
+  items: { name: string; quantity: number }[];
+};
+
 export type TacticalMapActionPayload = {
   action: 'move' | 'place' | 'remove' | 'update_cell';
   entityId?: string | null;
@@ -855,6 +862,9 @@ export const userDataApi = {
       method: 'POST',
       body: JSON.stringify({}),
     }),
+  /** #2373: what the adventure of this session gave its hero, for the end screen. */
+  adventureGains: (sessionId: string): Promise<AdventureGains> =>
+    request(`/v1/progression/sessions/${encodeURIComponent(sessionId)}/gains`),
   /** #2232: put the hero at a level, with everything the level gives (SET_LEVEL_BODY). */
   setLevel: (
     characterId: string,

@@ -26,6 +26,15 @@ export const WEAPON_NOUN =
 export const UNARMED_INTENT =
   /\b(?:punch(?:es|ing|ed)?|kick(?:s|ing|ed)?|fists?|head-?butt(?:s|ing|ed)?|elbow(?:ing|ed)|knee(?:ing|d)|i\s+(?:\w+ly\s+)?(?:elbow|knee)|unarmed(?:\s+strike)?)\b/i;
 
+/** The readers go through the text many times, so they get the end of a very long message (#2253). */
+const MAX_TYPED_LENGTH = 2000;
+export function endOfMessage(playerInput: string): string {
+  if (playerInput.length <= MAX_TYPED_LENGTH) return playerInput;
+  const end = playerInput.slice(-MAX_TYPED_LENGTH);
+  // From the start of a sentence, or else of a word.
+  return end.replace(/^[^.!?\n]*[.!?\n]+\s*(?=\S)|^\S*\s+/, '');
+}
+
 /** Where one thing the player says ends and the next begins (a refusal's span ends here too). */
 const HARD_BREAK = String.raw`[,.;!?|]`;
 const SPAN_END = String.raw`(?=${HARD_BREAK}|\s+(?:but|then|and)\b|$)`;
@@ -75,8 +84,13 @@ const MELEE = lead(MELEE_CONTEXTUAL);
 const RANGED = lead(RANGED_CONTEXTUAL);
 
 /** Whether a clause starts with the player's strike: "attack the wolf", "I shoot it" (#2271). */
-export const startsStrike = (clause: string): boolean =>
-  [STRONG, MELEE, RANGED].some((verb) => verb.test(clause));
+export const startsStrike = (clause: string): boolean => wordsAfterStrike(clause) !== null;
+
+/** What stands after the verb of the player's strike, or null when the clause is none (#2253). */
+export function wordsAfterStrike(clause: string): string | null {
+  const verb = STRONG.exec(clause) ?? MELEE.exec(clause) ?? RANGED.exec(clause);
+  return verb ? clause.slice(verb[0].length) : null;
+}
 
 /** Dodging, blocking or bracing against an attack is not making one. */
 const DEFENSIVE =
@@ -201,7 +215,7 @@ export function readPlayerAttack(playerInput: string, objects: AttackObjects): P
   return declaring.length ? { declared: true, source: declaring.join(', ') } : NOT_DECLARED;
 }
 
-const BODY_PART =
+export const BODY_PART =
   '(?:head|face|eyes?|nose|jaw|mouth|teeth|ears?|skull|neck|throat|shoulders?|arms?|elbows?|hands?|wrists?|fingers?|chest|heart|ribs?|side|flank|back|spine|belly|stomach|gut|guts|groin|hips?|legs?|thighs?|knees?|shins?|ankles?|foot|feet|paws?|wings?|tail|horns?|hide|scales|body|torso|armou?r|helm|helmet|shield)';
 const MY_WEAPON = new RegExp(String.raw`\b(?:my|the|an?)\s+(?:\w+\s+)??(?:${WEAPON_NOUN})\b`, 'gi');
 const ITS_BODY = new RegExp(

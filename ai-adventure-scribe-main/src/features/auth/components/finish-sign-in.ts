@@ -1,5 +1,5 @@
 import logger from '@/lib/logger';
-import { persistSession } from '@/services/auth/TokenService';
+import { persistNewSignIn } from '@/services/auth/TokenService';
 
 /** Ceiling for AuthContext to verify the session and fire `auth-ready` (#1256). */
 const AUTH_READY_TIMEOUT_MS = 5_000;
@@ -17,7 +17,7 @@ export interface SignInTokens {
  */
 export async function finishSignIn(tokens: SignInTokens): Promise<string | null> {
   // Keep the established TokenService storage and AuthContext event flow.
-  persistSession({
+  persistNewSignIn({
     access_token: tokens.accessToken,
     ...(tokens.refreshToken ? { refresh_token: tokens.refreshToken } : {}),
   });

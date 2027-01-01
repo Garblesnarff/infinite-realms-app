@@ -7,6 +7,9 @@ import { CampaignOverviewSkeleton } from './CampaignOverviewSkeleton';
 
 import CampaignGallery from '@/components/gallery/CampaignGallery';
 import { Badge } from '@/components/ui/badge';
+import { useAuth } from '@/contexts/AuthContext';
+import { loadStories, storyTarget } from '@/features/campaign/running-stories';
+import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
 import { lastSessionActivity } from '@/hooks/game-session/session-utils';
 import { wholePremise } from '@/pages/campaign-story-preview';
 import { userDataApi } from '@/services/user-data-api';
@@ -38,6 +41,7 @@ function storyText(description: string): string {
 const CampaignOverview: React.FC<CampaignOverviewProps> = ({ campaign, onStartNewSession }) => {
   const { id: campaignId } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   // The Resume button jumps straight into the running session.
   const { data: activeSessions = [], isLoading: isLoadingActiveSession } = useQuery({
@@ -63,6 +67,17 @@ const CampaignOverview: React.FC<CampaignOverviewProps> = ({ campaign, onStartNe
 
   const hasActiveSession = resumableSession !== null;
 
+  // #2383: with no running session, the story that the player ended by hand.
+  const { data: stories = [] } = useQuery({
+    queryKey: ['campaign', campaignId, 'stories'],
+    queryFn: ({ client }) => loadStories({ client, userId: user?.id }, campaignId as string),
+    enabled: Boolean(campaignId) && !isLoadingActiveSession && !hasActiveSession,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    retry: false,
+  });
+  const endedStory = stories[0] ? storyTarget(stories[0]) : null;
+
   const handleResumeSession = React.useCallback(() => {
     if (!campaignId) return;
     // GP-024: resume the session directly instead of landing on the Sessions
@@ -85,8 +100,10 @@ const CampaignOverview: React.FC<CampaignOverviewProps> = ({ campaign, onStartNe
       {/* Immersive Hero Section - Integrated with Header */}
       <div className="relative h-48 sm:h-64 rounded-2xl overflow-hidden bg-gradient-to-br from-infinite-dark via-infinite-purple/20 to-infinite-dark">
         {campaign.background_image && (
-          <img
-            src={campaign.background_image}
+          <SmallPicture
+            source={campaign.background_image}
+            pixels={[1600, 1600]}
+            resize="contain"
             alt="Campaign background"
             className="absolute inset-0 w-full h-full object-cover"
           />
@@ -180,6 +197,7 @@ const CampaignOverview: React.FC<CampaignOverviewProps> = ({ campaign, onStartNe
           hasActiveSession={hasActiveSession}
           isLoadingActiveSession={isLoadingActiveSession}
           onResumeSession={handleResumeSession}
+          onContinueStory={endedStory ? () => navigate(endedStory) : undefined}
           onStartNewSession={onStartNewSession}
         />
       </div>

@@ -20,7 +20,7 @@ import {
   type BossMoveHero,
 } from './boss-moves.js';
 import { resolveAttackRules } from './combat-rules.js';
-import { rollCombatSavingThrow } from './combat-saving-throw.js';
+import { rollSavingThrowDice } from './combat-saving-throw.js';
 import { isReckless } from './combat-turn-flags.js';
 import { heroBlessDie } from './concentration-service.js';
 import { getActiveConditionNames } from './data-access.js';
@@ -36,7 +36,8 @@ import {
   combatParticipants,
   conditionsLibrary,
 } from '../../../../db/schema/index';
-import { rollD20 } from '../../lib/dice.js';
+import { LUCKY_WORDS } from '../../../../shared/lucky';
+import { rollD20, type D20Dice } from '../../lib/dice.js';
 import { logger } from '../../lib/logger.js';
 
 import type { MonsterAttack, MonsterAttackProfile } from './monster-attack-profile.js';
@@ -83,14 +84,20 @@ const attackOf = (participant: Row['participant']): MonsterAttack | undefined =>
  */
 function saveWords(save: {
   ability: string;
-  roll: number;
   bonus: number;
   blessDie: number;
   words?: string;
+  dice: D20Dice;
 }): string {
   const bless = save.blessDie ? ` + ${save.blessDie} Bless` : '';
-  const sum = `${save.roll} ${save.bonus < 0 ? '-' : '+'} ${Math.abs(save.bonus)}${bless}`;
-  return `(${save.ability.toUpperCase()} save ${sum} = ${save.roll + save.bonus + save.blessDie}${save.words ? `; ${save.words}` : ''})`;
+  const { kept, other, again } = save.dice;
+  const why = [
+    ...(save.words ? [save.words] : []),
+    ...(other === undefined ? [] : [`rolled ${kept} and ${other}`]),
+    ...(!again ? [] : [LUCKY_WORDS]),
+  ].join('; ');
+  const sum = `${kept} ${save.bonus < 0 ? '-' : '+'} ${Math.abs(save.bonus)}${bless}`;
+  return `(${save.ability.toUpperCase()} save ${sum} = ${kept + save.bonus + save.blessDie}${why ? `; ${why}` : ''})`;
 }
 
 /**
@@ -173,7 +180,7 @@ async function fireMove(params: {
     }
     const damage = bossMoveDamage(attack, move.slot, hero.status?.maxHp ?? hero.participant.maxHp);
     const amount = rollBossMoveDamage(damage);
-    const after = await applyHeroDamage({
+    const { taken, after } = await applyHeroDamage({
       encounterId,
       sessionId,
       userId,
@@ -184,7 +191,7 @@ async function fireMove(params: {
       moveName: move.name,
     });
     return {
-      line: `${header} — hits ${hero.participant.name} for ${amount} ${attack.damageType}${rules.words}${after}`,
+      line: `${header} — hits ${hero.participant.name} for ${taken}${rules.words}${after}`,
       defySpent: defyArmed,
     };
   }
@@ -193,18 +200,24 @@ async function fireMove(params: {
   const dc = 8 + (attack?.attackBonus ?? 0);
   const { characterId } = hero.participant;
   const save: { bonus: number; advantage: boolean; words?: string } = characterId
-    ? await heroSave(characterId, effect.ability, {
-        encounterId,
-        participantId: hero.participant.id,
-      })
+    ? await heroSave(
+        characterId,
+        effect.ability,
+        { encounterId, participantId: hero.participant.id },
+        effect.kind === 'frighten'
+          ? ['frightened']
+          : attack?.damageType === 'poison'
+            ? ['poison']
+            : [],
+      )
     : { bonus: 0, advantage: false };
-  const rollSave = (): Promise<number> =>
-    rollCombatSavingThrow(encounterId, hero.participant.id, effect.ability, false, save.advantage);
+  const rollSave = (): Promise<D20Dice> =>
+    rollSavingThrowDice(encounterId, hero.participant.id, effect.ability, false, save.advantage);
   const first = await rollSave();
-  const roll = defyArmed ? await rollSave() : first;
+  const dice = defyArmed ? await rollSave() : first;
   const blessDie = characterId ? await heroBlessDie(characterId, hero.participant.id) : 0;
-  const saved = roll + save.bonus + blessDie >= dc;
-  const why = saveWords({ ...save, ability: effect.ability, roll, blessDie });
+  const saved = dice.kept + save.bonus + blessDie >= dc;
+  const why = saveWords({ ...save, ability: effect.ability, dice, blessDie });
 
   if (effect.kind === 'burst') {
     if (!attack) return { line: `${header} — no attack to base damage on`, defySpent: false };
@@ -216,7 +229,7 @@ async function fireMove(params: {
     );
     const full = rollBossMoveDamage(damage);
     const amount = saved ? Math.floor(full / 2) : full;
-    const after =
+    const { taken, after } =
       amount > 0
         ? await applyHeroDamage({
             encounterId,
@@ -228,10 +241,9 @@ async function fireMove(params: {
             damageType: attackDamage.damageType,
             moveName: move.name,
           })
-        : '';
-    const outcome = saved ? `saves, takes ${amount}` : `fails, takes ${amount}`;
+        : { taken: `0 ${attackDamage.damageType}`, after: '' };
     return {
-      line: `${header} — ${hero.participant.name} ${outcome} ${attackDamage.damageType} ${why}${after}`,
+      line: `${header} — ${hero.participant.name} ${saved ? 'saves' : 'fails'}, takes ${taken} ${why}${after}`,
       defySpent: defyArmed,
     };
   }
@@ -264,7 +276,10 @@ async function fireMove(params: {
   };
 }
 
-/** The damage, then the concentration save it asks for. Returns what the save adds to the line. */
+/**
+ * The damage, then the concentration save it asks for. `taken` is what the hero lost, "5 fire, halved"
+ * for one who resists fire (#2327), and `after` is what the save adds to the line.
+ */
 async function applyHeroDamage(hit: {
   encounterId: string;
   sessionId: string;
@@ -274,7 +289,7 @@ async function applyHeroDamage(hit: {
   amount: number;
   damageType: string;
   moveName: string;
-}): Promise<string> {
+}): Promise<{ taken: string; after: string }> {
   const { encounterId, sessionId, userId, hero, boss, amount, damageType, moveName } = hit;
   const result = await CombatHPService.applyDamage(
     hero.participant.id,
@@ -295,7 +310,11 @@ async function applyHeroDamage(hit: {
     targetIsDead: result.isDead,
     sessionId,
   });
-  return lines.length ? `. ${lines.join(' ')}` : '';
+  const why = result.wasImmune ? ', immune' : result.wasResisted ? ', halved' : '';
+  return {
+    taken: `${result.damageDealt ?? amount} ${damageType}${why}`,
+    after: lines.length ? `. ${lines.join(' ')}` : '',
+  };
 }
 
 /**

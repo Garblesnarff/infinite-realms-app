@@ -26,6 +26,7 @@ import {
   type ConcentrationCheckResult,
 } from './concentration-service.js';
 import { describeGoingDown } from './death-saves-service.js';
+import { heroRace } from './hero-race.js';
 import { instantDeathOutcome } from './hp-mechanics.js';
 import {
   showTargetNumbersForCharacter,
@@ -103,6 +104,19 @@ export function nonAttackDamageLines(name: string, facts: TransitionFacts): stri
   return [];
 }
 
+/** #2327: out of a fight no participant row carries the resistances, so the hero's race is read here. */
+async function resistedByHero(
+  characterId: string,
+  amount: number,
+  damageType: DamageType,
+): Promise<number> {
+  const { immunities, resistances } = await heroRace(characterId);
+  if (immunities.some((defense) => defense.damageType === damageType)) return 0;
+  return resistances.some((defense) => defense.damageType === damageType)
+    ? Math.floor(amount / 2)
+    : amount;
+}
+
 /**
  * Apply `amount` damage to a character from a source that is not an attack. In a live encounter
  * the participant row is the one written (and mirrored to the sheet); out of a fight the sheet is.
@@ -125,6 +139,7 @@ export async function applyNonAttackDamage(
 
   if (!live) {
     const before = await CharacterVitalsService.getVitals(characterId, userId);
+    if (options.damageType) amount = await resistedByHero(characterId, amount, options.damageType);
     const vitals = await CharacterVitalsService.applyDamage(characterId, userId, amount, options);
     const name = 'The character';
     // The same truncation computeVitalsAfterDamage applies, so the line is judged on the number

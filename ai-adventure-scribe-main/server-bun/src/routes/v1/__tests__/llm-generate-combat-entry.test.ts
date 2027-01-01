@@ -34,6 +34,10 @@ let intentActors: Array<{
   source?: 'ledger' | 'map' | 'campaign';
 }> = defaultIntentActors;
 
+// The caller owns the session here; session-owner.real-db.test.ts has the owner check itself.
+mock.module('../../../services/session/session-owner.js', () => ({
+  ownsSession: async () => true,
+}));
 mock.module('../../../lib/auth.js', () => ({
   authenticateRequest: async () => ({
     user: { userId: 'entry-user', email: 'entry@example.test', plan: 'free' },
@@ -632,7 +636,10 @@ describe('POST /v1/llm/generate — combat entry gate', () => {
     const withEntry = await generate({
       prompt: 'Continue the scene.',
       ...declinedTurnBody,
-      combatEntry: { sessionId: SESSION_ID, player: declaredAttackCheckBody.player },
+      combatEntry: {
+        sessionId: declinedTurnBody.sessionId,
+        player: declaredAttackCheckBody.player,
+      },
     });
     const gated = JSON.parse(((await withEntry.json()) as { text: string }).text) as Record<
       string,

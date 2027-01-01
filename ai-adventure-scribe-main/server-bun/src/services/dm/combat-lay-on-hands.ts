@@ -15,12 +15,11 @@
  */
 
 import { ownedSessionCharacter } from './dm-feature-gate.js';
+import { layOnHandsTarget } from './lay-on-hands-target.js';
 import { logger } from '../../lib/logger.js';
 import { detectDeclaredLayOnHands } from '../combat/combat-intent-gate.js';
 
 import type { LayOnHandsResult } from '../progression/paladin-features-service.js';
-
-const normalizeName = (value: string): string => value.toLowerCase().trim();
 
 /**
  * Detect a typed Lay on Hands in an active combat encounter and resolve it.
@@ -75,23 +74,20 @@ export async function resolveCombatLayOnHands(input: {
       return null;
     }
 
-    let targetParticipant = playerParticipant;
-    if (!declared.targetIsSelf) {
-      const want = normalizeName(declared.target);
-      const matches = state.participants.filter((participant) => {
-        const name = normalizeName(participant.name ?? '');
-        return name === want || name.includes(want) || want.includes(name);
+    const targetParticipant = layOnHandsTarget(playerInput, state.participants, playerParticipant);
+    if (!targetParticipant) {
+      logger.warn({
+        msg: 'COMBAT_LAY_ON_HANDS_TARGET_UNRESOLVED',
+        sessionId,
+        target: declared.target,
       });
-      if (matches.length !== 1 || !matches[0]) {
-        logger.warn({
-          msg: 'COMBAT_LAY_ON_HANDS_TARGET_UNRESOLVED',
-          sessionId,
-          target: declared.target,
-          matches: matches.length,
-        });
-        return null;
-      }
-      targetParticipant = matches[0];
+      // Never nothing without a word (#2306).
+      const question =
+        'Who do you heal with Lay on Hands? Name one creature. No points were spent.';
+      return {
+        directive: layOnHandsDirective({ ok: false, message: question }),
+        engineLine: question,
+      };
     }
 
     const result = await resolveLayOnHands({
@@ -113,7 +109,7 @@ export async function resolveCombatLayOnHands(input: {
   }
 }
 
-function layOnHandsDirective(result: LayOnHandsResult): string {
+function layOnHandsDirective(result: Pick<LayOnHandsResult, 'ok' | 'message'>): string {
   const truth = result.ok
     ? `The engine has already resolved it: ${result.message} Do NOT invent a different amount of healing. Narrate the healing truthfully as part of the turn.`
     : `The engine refused it: ${result.message} Narrate the failure clearly. Do NOT narrate any healing from Lay on Hands this turn.`;

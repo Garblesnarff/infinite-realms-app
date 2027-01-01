@@ -10,6 +10,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Z_INDEX } from '@/constants/z-index';
 import { checkHeroName, heroEpithetName } from '@/data/hero-names';
 import { HeroNameField } from '@/features/campaigns/table/HeroNameField';
+import { SmallPicture, useSmallBackground } from '@/features/campaigns/table/SmallPicture';
 
 interface StarterTemplateCardProps {
   template: StarterTemplate;
@@ -39,6 +40,12 @@ export const StarterTemplateCard: React.FC<StarterTemplateCardProps> = ({
     onSelect(template, chosenName);
   };
   const cardTitle = `Select character: ${template.name}, Level ${template.level} ${template.race} ${template.class}`;
+
+  const backgroundImage = useSmallBackground(
+    resolveCampaignArtwork(template.portrait_url),
+    [1080, 1080],
+    'contain',
+  );
 
   // Show the stored scores the sheet shows (#153): the sheet reads the
   // character row's stored scores verbatim (useEffectiveAbilityScores returns
@@ -93,7 +100,7 @@ export const StarterTemplateCard: React.FC<StarterTemplateCardProps> = ({
       <div
         className="relative h-32 bg-cover bg-center transition-all duration-700 ease-out group-hover:scale-105 group-hover:brightness-110"
         style={{
-          backgroundImage: `url(${resolveCampaignArtwork(template.portrait_url)})`,
+          backgroundImage: `url(${backgroundImage})`,
           backgroundSize: 'cover',
           backgroundPosition: 'center',
         }}
@@ -102,8 +109,9 @@ export const StarterTemplateCard: React.FC<StarterTemplateCardProps> = ({
         <div className="absolute inset-0 bg-gradient-to-b from-transparent via-background/80 to-background" />
         {template.portrait_url && (
           <div className="absolute -bottom-8 left-4" style={{ zIndex: Z_INDEX.DROPDOWN }}>
-            <img
-              src={template.portrait_url}
+            <SmallPicture
+              source={template.portrait_url}
+              pixels={[192, 192]}
               alt=""
               className="w-16 h-16 rounded-full object-cover border-4 border-infinite-gold/80 shadow-lg shadow-infinite-gold/50 transition-all duration-300 group-hover:scale-110 group-hover:border-infinite-purple group-hover:shadow-infinite-purple/70"
             />

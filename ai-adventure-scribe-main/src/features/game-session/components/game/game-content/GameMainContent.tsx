@@ -12,9 +12,11 @@ import { RollTraySlotProvider, useStableRollTraySlot } from './roll-tray-slot';
 import { TableContextCard } from './TableContextCard';
 import { TargetNumbersToggle } from './TargetNumbersToggle';
 import { RAILS_SIDE_BY_SIDE } from './use-game-rails';
+import { useMapClosesAfterMove } from './use-map-closes-after-move';
 import { ChatInput } from '../../chat/ChatInput';
 import { ComposerDraftProvider } from '../../chat/composer-draft';
 import { MessageList } from '../../chat/MessageList';
+import { useFetchDice3DEarly } from '../../dice/dice-3d-code';
 import { RegionMapOffer } from '../../story-map/RegionMapOffer';
 import {
   closeStoryMap,
@@ -42,6 +44,7 @@ import { TimelineRail } from '../TimelineRail';
 import type { SpellCastHandlerRef } from '../spell-cast-handler';
 import type { CombatTurnPreflightStatus } from '@/hooks/ai/combat-turn-preflight';
 import type { ExtendedGameSession, SessionStateUpdater } from '@/hooks/game-session/session-utils';
+import type { Character } from '@/types/character';
 
 import { SafetyBanner } from '@/components/safety/SafetyBanner';
 import { Button } from '@/components/ui/button';
@@ -131,6 +134,16 @@ function TurnStatusLine(props: {
   );
 }
 
+/** The same identity line the restored end screens show (GameContent.tsx). */
+const identityLine = (character: Character | null): string =>
+  [
+    character?.race?.name,
+    character?.class?.name,
+    character?.level ? `Level ${character.level}` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
 /**
  * #2517: the fallen end state for the live game screen. Kept as a separate
  * component so GameMainContent itself never calls the character/campaign
@@ -156,19 +169,11 @@ function FallenEndStateWithCharacter({
     ? (starterCampaigns.find((c) => c.id === sessionData.starter_campaign_id)?.slug ?? null)
     : null;
   const character = characterState.character;
-  // The same portrait and identity line the restored end screen shows (GameContent.tsx).
-  const identity = [
-    character?.race?.name,
-    character?.class?.name,
-    character?.level ? `Level ${character.level}` : null,
-  ]
-    .filter(Boolean)
-    .join(' · ');
   return (
     <FallenEndState
       characterName={character?.name ?? null}
       portraitUrl={character?.image_url ?? character?.avatar_url}
-      identity={identity}
+      identity={identityLine(character)}
       // A death that happens on the live screen fades in; a reload stays still (GameContent.tsx).
       fadeIn
       finalLines={finalLines}
@@ -179,6 +184,7 @@ function FallenEndStateWithCharacter({
       })}
       chooseHeroPending={Boolean(sessionData.starter_campaign_id) && starterCampaignsLoading}
       storyContent={<FallenStoryLog sessionId={sessionData.id} />}
+      sessionId={sessionData.id}
       characterId={characterState.character?.id ?? null}
       // #1239: "chose to keep" means a copy on the roster. This character is
       // that copy, including a starter run, so the offer shows.
@@ -213,9 +219,13 @@ function CampaignCompleteEndStateWithCharacter({
     : null;
   return (
     <CampaignCompleteEndState
+      sessionId={sessionData.id}
       characterName={characterState.character?.name ?? null}
+      portraitUrl={characterState.character?.image_url ?? characterState.character?.avatar_url}
+      identity={identityLine(characterState.character)}
       campaignName={campaignState.campaign?.name ?? null}
       summary={summary}
+      level={characterState.character?.level ?? null}
       experience={sheetIsCurrent ? (characterState.character?.experience ?? null) : undefined}
       chooseHeroHref={buildChooseHeroHref({
         starterSlug,
@@ -305,6 +315,8 @@ interface GameMainContentProps {
    * roll tray and the chat box instead of covering them (#2281).
    */
   storyBoxRef?: (el: HTMLDivElement | null) => void;
+  /** #2402: the fight map lies over the story, and the function that closes it; null when not. */
+  onMapSheetChange?: (close: (() => void) | null) => void;
   showTracker: boolean;
   setShowTracker: (v: boolean) => void;
   isCombatDetected: boolean;
@@ -329,6 +341,8 @@ interface GameMainContentProps {
    * end state is a page state, not an overlay over a live game.
    */
   onFallenChange?: (fallen: boolean) => void;
+  /** #2383: the ending of a one-shot is on the screen, so this story does not go on. */
+  onStoryEndedChange?: (ended: boolean) => void;
 }
 
 /**
@@ -356,6 +370,7 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
     onLeftToggle,
     onRightToggle,
     storyBoxRef,
+    onMapSheetChange,
     showTracker,
     setShowTracker,
     isCombatDetected,
@@ -369,6 +384,7 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
     comfortLevel,
     showSafetyInfo,
     onFallenChange,
+    onStoryEndedChange,
   }) => {
     useApplyReduceMotion();
     const chatScrollRef = React.useRef<HTMLDivElement>(null);
@@ -376,10 +392,16 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
     const [tableTurnSlot, setTableTurnSlot] = React.useState<HTMLDivElement | null>(null);
     // The tactical map never sits in this column. When the rail is not showing it, a Map
     // button opens it in a sheet over the stream only, so it can't cover the tray or input.
-    const hasTacticalMap = Boolean(useTacticalMapContext()?.map);
+    const tactical = useTacticalMapContext();
+    const hasTacticalMap = Boolean(tactical?.map);
     const [mapSheetOpen, setMapSheetOpen] = React.useState(false);
+    const closeMapSheet = React.useCallback(() => setMapSheetOpen(false), []);
+    useMapClosesAfterMove(tactical, closeMapSheet);
     const showMapButton = hasTacticalMap && !mapInRail;
     const showMapSheet = showMapButton && mapSheetOpen;
+    React.useEffect(() => {
+      onMapSheetChange?.(showMapSheet ? closeMapSheet : null);
+    }, [showMapSheet, closeMapSheet, onMapSheetChange]);
     // #1754: the region map opens where the fight board does: the rail when it shows the
     // board, else a sheet in this column with the same bounds.
     const storyMapCampaignId = useOpenStoryMapCampaign();
@@ -467,6 +489,7 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
       () => [...messages].reverse().find((message) => message.sender === 'dm')?.id,
       [messages],
     );
+    useFetchDice3DEarly(lastDmReplyId !== undefined);
     const seenDmReplyId = React.useRef(lastDmReplyId);
     React.useEffect(() => {
       if (seenDmReplyId.current === lastDmReplyId) return;
@@ -487,6 +510,20 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
       !isCombatDetected &&
       dyingCharacterStats?.vital_state === 'dying' &&
       (dyingCharacterStats?.current_hit_points ?? 0) === 0;
+    // #1811: a dying hero's message is one death save. That send does not go through the queue,
+    // which drops a second press of Send (#2305), so a second press would roll a second save.
+    const deathSaveRunningRef = React.useRef(false);
+    const oneDeathSave =
+      (send: (text: string) => Promise<void>) =>
+      async (text: string): Promise<void> => {
+        if (deathSaveRunningRef.current) return;
+        deathSaveRunningRef.current = true;
+        try {
+          await send(text);
+        } finally {
+          deathSaveRunningRef.current = false;
+        }
+      };
     const greetingCampaignName = useOptionalCampaign()?.state?.campaign?.name ?? null;
     // Presses on the action bar. The story follows each one as it does a sent line (#2132).
     const [barActions, setBarActions] = React.useState(0);
@@ -538,6 +575,9 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
     React.useEffect(() => {
       onFallenChange?.(isFallenState);
     }, [onFallenChange, isFallenState]);
+    React.useEffect(() => {
+      onStoryEndedChange?.(storyEnded);
+    }, [onStoryEndedChange, storyEnded]);
     // Queue state, not getCurrentDiceRoll(): that getter reads a ref and lags one render.
     // The queue's current roll is the only request with a visible control (the dice popup in
     // MessageListContainer), so it alone may raise the pill, the banner, and the input lock.
@@ -550,9 +590,8 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
     // #2134: on a wide Table screen the roll tray is the right column, not above the chat box.
     const wideTable = useMediaQuery(RAILS_SIDE_BY_SIDE);
     const rollWhere = tableRollSlot && wideTable ? 'on the right' : 'above';
-    const completionBanner = rollPillLabel
-      ? `Tap the ${rollButtonName} ${rollWhere} to complete the ${rollPillLabel} roll`
-      : null;
+    // "Your roll: <what for>" stands in front of it, so it does not say that again (#2107).
+    const completionBanner = rollPillLabel ? `Tap the ${rollButtonName} ${rollWhere}` : null;
     // Saved descriptions from before #2256 may still hold "⚙️ Engine:" lines.
     const sceneBlurb = stripEngineGeneratedLines(
       stripAssetTags(sessionData.current_scene_description || ''),
@@ -861,12 +900,16 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                         !showMapButton && mapUnavailableTile
                       ) : (
                         <RegionMapOffer
+                          oneLine
                           campaignId={mapCampaignId ?? null}
                           characterId={mapCharacterId}
                           fallback={showMapButton ? null : mapUnavailableTile}
                         />
                       )}
-                      <TableContextCard sessionId={sessionId} compact />
+                      {/* Out of a fight it only said the adventure's name, which the header has (#2402). */}
+                      {overhaul.combat?.active && (
+                        <TableContextCard sessionId={sessionId} compact />
+                      )}
                     </div>
                     {/* The dock: roll status and chat box. The roll itself is portaled into the table column. */}
                     <div ref={dockRef} className="shrink-0">
@@ -929,7 +972,8 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                                 data-testid="dying-status"
                                 className="px-3 py-1 text-sm font-semibold text-red-400"
                               >
-                                You are dying
+                                You are dying. Send any message to roll a death save. 10 or more is
+                                a success. Three successes save you, three failures kill you.
                               </div>
                             )}
                             {savedReplyReading && (
@@ -950,7 +994,11 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                               // Text that is typed in one game does not go to the next one (#2313).
                               key={sessionId}
                               sessionId={sessionId}
-                              onSendMessage={handleSendMessage}
+                              onSendMessage={
+                                isDyingOutsideFight
+                                  ? oneDeathSave(handleSendMessage)
+                                  : handleSendMessage
+                              }
                               isReconnecting={isReconnecting}
                               isStillThinking={isStillThinking}
                               attackWaitLabel={rollBlocksInput ? null : attackWaitLabel}
@@ -961,7 +1009,7 @@ export const GameMainContent: React.FC<GameMainContentProps> = memo(
                               retryInFlight={retryInFlight}
                               placeholder={
                                 isDyingOutsideFight
-                                  ? 'You are dying'
+                                  ? 'Send any message to roll a death save'
                                   : !isCombatDetected
                                     ? 'Speak to the table… “I feint high and cut at its legs”'
                                     : combatChatPlaceholder

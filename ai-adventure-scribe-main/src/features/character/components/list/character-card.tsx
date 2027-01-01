@@ -23,6 +23,7 @@ import {
 import { Card } from '@/components/ui/card';
 import { Z_INDEX } from '@/constants/z-index';
 import { useAuth } from '@/contexts/AuthContext';
+import { useSmallBackground } from '@/features/campaigns/table/SmallPicture';
 import { useCharacterImageHotLoading } from '@/hooks/use-image-hot-loading';
 import { useToast } from '@/hooks/use-toast';
 import logger from '@/lib/logger';
@@ -171,13 +172,21 @@ const CharacterCardComponent = ({
     () =>
       resolveCharacterCardArtwork({
         backgroundImage: character.background_image,
+        portrait: character.avatar_url || character.image_url,
         hotLoadedImage,
         hasImage,
         imageLoading,
       }),
-    [hotLoadedImage, hasImage, imageLoading, character.background_image],
+    [
+      hotLoadedImage,
+      hasImage,
+      imageLoading,
+      character.background_image,
+      character.avatar_url,
+      character.image_url,
+    ],
   );
-  const resolvedBackgroundImage = artwork.url;
+  const resolvedBackgroundImage = useSmallBackground(artwork.url, [1080, 1080]);
 
   return (
     <Card
@@ -252,7 +261,7 @@ const CharacterCardComponent = ({
         )}
 
         {/* Error state overlay */}
-        {imageError && !imageLoading && !hasImage && (
+        {imageError && artwork.artworkUnavailable && (
           <div className="absolute inset-0 bg-gradient-to-br from-destructive/20 via-infinite-dark/40 to-destructive/20 backdrop-blur-sm flex items-center justify-center">
             <div className="text-center">
               <div className="text-xs text-destructive font-medium mb-1">

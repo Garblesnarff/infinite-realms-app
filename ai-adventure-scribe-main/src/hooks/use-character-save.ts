@@ -13,6 +13,7 @@ import { useToast } from '@/hooks/use-toast'; // Assuming kebab-case
 import { characterBackgroundGenerator } from '@/services/character-background-generator';
 import { characterSpellService } from '@/services/characterSpellApi';
 import { isLegendRequiredError } from '@/services/legend-gate';
+import { pictureTrouble } from '@/services/picture-request';
 import { userDataApi } from '@/services/user-data-api';
 import { transformCharacterForStorage } from '@/types/character';
 import { mapWizardEquipmentToInventory, newHeroInputs } from '@/utils/character/new-hero-inputs';
@@ -71,10 +72,8 @@ export const useCharacterSave = (): {
         // Generate the image with character portrait as reference if available
         const options: {
           referenceImageUrl?: string;
-          retryAttempts?: number;
-          fallbackToDefault?: boolean;
-          useSimplifiedPrompt?: boolean;
-        } = {};
+          fallbackToDefault: boolean;
+        } = { fallbackToDefault: false };
         if (character.image_url) {
           options.referenceImageUrl = character.image_url;
           logger.info(`Using character image as reference: ${character.image_url}`);
@@ -110,10 +109,8 @@ export const useCharacterSave = (): {
 
         // Show user-friendly error notification
         toast({
-          title: 'Background Image Generation Failed',
-          description:
-            "We couldn't generate a background image for your character, but your character was created successfully. You can add an image later.",
-          variant: 'destructive',
+          title: 'Your hero is saved, without a card picture',
+          description: pictureTrouble(error).text,
         });
 
         // Don't throw error - character creation should still succeed even if image generation fails

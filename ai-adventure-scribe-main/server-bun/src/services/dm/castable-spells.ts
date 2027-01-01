@@ -7,7 +7,10 @@
  */
 
 import { preparesFromClassList } from '../../../../shared/prepared-spells';
+import { RETIRED_SPELL_ID_TO_CANONICAL } from '../../../../shared/spell-aliases';
+import { findSrdClass } from '../../../../shared/srd-class-data';
 import { allSpells, getSpellByName, resolveCatalogSpell } from '../../data/spellData.js';
+import { parseClassLevels } from '../spell-slots/spell-slot-mechanics.js';
 
 import type { characters } from '../../../../db/schema/index';
 
@@ -243,4 +246,68 @@ export async function castableSpells(character: CharacterRow): Promise<string[]>
     return [...cantrips, ...prepared, ...known.filter((ref) => !resolveCatalogSpell(ref, ref))];
   }
   return [...cantrips, ...prepared, ...known];
+}
+
+const SPELL_UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** The lists of an old hero can hold a spell by its catalog uuid. It is read as the spell's name. */
+export async function withSpellNames(refs: readonly string[]): Promise<string[]> {
+  const idOf = (ref: string): string => {
+    const id = ref.toLowerCase();
+    return RETIRED_SPELL_ID_TO_CANONICAL[id] ?? id;
+  };
+  const ids = refs.filter((ref) => SPELL_UUID.test(ref)).map(idOf);
+  if (!ids.length) return [...refs];
+  const { db } = await import('../../../../db/client');
+  const { inArray } = await import('drizzle-orm');
+  const { spells } = await import('../../../../db/schema/index');
+  const rows = await db
+    .select({ id: spells.id, name: spells.name })
+    .from(spells)
+    .where(inArray(spells.id, ids));
+  const names = new Map(rows.map((row) => [row.id, row.name]));
+  return refs.map((ref) => names.get(idOf(ref)) ?? ref);
+}
+
+/** What the hero can cast in a fight, for a typed cast (#2327): the list that the engine has too. */
+export async function castableInFight(
+  character: CharacterRow,
+): Promise<{ castable: string[]; notPrepared: string[] }> {
+  const notPrepared = await spellsNotPrepared(character);
+  const { cantrips, chosen, known } = await recordedSpells(character);
+  const held = await withSpellNames([...cantrips, ...chosen, ...known]);
+  return { castable: held.filter((ref) => !notPrepared.includes(spellKey(ref))), notPrepared };
+}
+
+const leveledIds = (refs: readonly string[]): string[] =>
+  refs.flatMap((ref) => {
+    const spell = resolveCatalogSpell(ref, ref);
+    return spell && spell.level > 0 ? [spell.id] : [];
+  });
+
+/**
+ * #2327: the leveled spells that the hero holds and cannot cast in a fight, because they are not
+ * prepared today (2014: cleric, druid, paladin and wizard). Catalog ids.
+ *
+ * It is empty when nothing is recorded as prepared: then no list says what is, and the hero casts all
+ * that he holds, as in `castableSpells`. That is a hero from before the feature, or one whose player
+ * skipped the step. It is empty too for a hero with a second class that casts: the lists do not say
+ * which class a spell belongs to, and a bard or a sorcerer casts what he knows.
+ */
+export async function spellsNotPrepared(character: CharacterRow): Promise<string[]> {
+  if (!findSrdClass(character.class)?.spellcasting?.preparedSpellsFormula) return [];
+  const casterClasses = parseClassLevels(character.classLevels).filter(
+    ({ className }) => findSrdClass(className)?.spellcasting,
+  );
+  if (casterClasses.length > 1) return [];
+
+  const { chosen, always, known } = await recordedSpells(character);
+  const prepared = leveledIds(await withSpellNames(chosen));
+  if (!prepared.length) return [];
+  const { alwaysPreparedNames } = await import('../character/always-prepared-spell-grant.js');
+  const ready = new Set([
+    ...prepared,
+    ...leveledIds([...always, ...(await alwaysPreparedNames(character))]),
+  ]);
+  return [...new Set(leveledIds(await withSpellNames(known)))].filter((id) => !ready.has(id));
 }

@@ -6,9 +6,7 @@
  */
 
 import { Sparkles, Info, CheckCircle } from 'lucide-react';
-import React from 'react';
 
-import type { Character } from '@/types/character';
 import type { OptionSelection } from '@/types/enhancement-options';
 
 import { Alert, AlertDescription } from '@/components/ui/alert';
@@ -22,33 +20,8 @@ interface CharacterEnhancementsProps {
   isOptional?: boolean;
 }
 
-/** What the picks give together. */
-function effectsOf(selections: OptionSelection[]): NonNullable<Character['enhancementEffects']> {
-  const effects = {
-    traits: [] as string[],
-    skillBonus: [] as string[],
-    abilityBonus: {} as Record<string, number>,
-    languages: [] as string[],
-    equipment: [] as string[],
-  };
-  selections.forEach((selection) => {
-    const mech = CHARACTER_ENHANCEMENTS.find(
-      (option) => option.id === selection.optionId,
-    )?.mechanicalEffects;
-    if (mech?.traits) effects.traits.push(...mech.traits);
-    if (mech?.skillBonus) effects.skillBonus.push(...mech.skillBonus);
-    if (mech?.languages) effects.languages.push(...mech.languages);
-    if (mech?.equipment) effects.equipment.push(...mech.equipment);
-    Object.entries(mech?.abilityBonus ?? {}).forEach(([ability, bonus]) => {
-      effects.abilityBonus[ability] = (effects.abilityBonus[ability] || 0) + bonus;
-    });
-  });
-  return effects;
-}
-
 export default function CharacterEnhancements({ isOptional = true }: CharacterEnhancementsProps) {
   const { state, dispatch } = useCharacter();
-  const [_isGenerating, setIsGenerating] = React.useState(false);
 
   // #2327: the hero holds the picks, and this step keeps no copy. A copy and the hero wrote to each
   // other without end on the second visit.
@@ -56,37 +29,25 @@ export default function CharacterEnhancements({ isOptional = true }: CharacterEn
   const setSelections = (next: OptionSelection[]): void =>
     dispatch({
       type: 'UPDATE_CHARACTER',
-      payload: { enhancementSelections: next, enhancementEffects: effectsOf(next) },
+      // The picks give no bonuses (#2373); an old draft can still name some.
+      payload: { enhancementSelections: next, enhancementEffects: undefined },
     });
 
-  // Mock AI generation function (replace with actual AI integration)
-  const handleAIGenerate = async (optionId: string): Promise<string> => {
-    setIsGenerating(true);
+  // "Quirk by Chance": one of these, and never the one that is there now.
+  const pickQuirk = (_optionId: string, current?: unknown): string => {
+    const characterClass = state.character?.class?.name || 'Adventurer';
+    const characterRace = state.character?.race?.name || 'Human';
 
-    try {
-      // Simulate AI generation delay
-      await new Promise((resolve) => setTimeout(resolve, 2000));
+    const quirks = [
+      `As ${/^[aeiou]/i.test(characterRace) ? 'an' : 'a'} ${characterRace} ${characterClass}, always adjusts their ${characterClass.toLowerCase()} gear when nervous`,
+      `Has developed a habit of speaking to their ${characterClass.toLowerCase()} tools as if they were alive`,
+      `Collects small tokens from every place they've adventured as a ${characterRace}`,
+      `Always performs a small ritual before using their ${characterClass.toLowerCase()} abilities`,
+      `Has an unusual fear of common objects that reminds them of their first adventure`,
+    ];
 
-      const option = CHARACTER_ENHANCEMENTS.find((o) => o.id === optionId);
-      if (!option) throw new Error('Option not found');
-
-      // Mock AI-generated content based on character
-      const character = state.character;
-      const characterClass = character?.class?.name || 'Adventurer';
-      const characterRace = character?.race?.name || 'Human';
-
-      const mockQuirks = [
-        `As a ${characterRace} ${characterClass}, always adjusts their ${characterClass.toLowerCase()} gear when nervous`,
-        `Has developed a habit of speaking to their ${characterClass.toLowerCase()} tools as if they were alive`,
-        `Collects small tokens from every place they've adventured as a ${characterRace}`,
-        `Always performs a small ritual before using their ${characterClass.toLowerCase()} abilities`,
-        `Has an unusual fear of common objects that reminds them of their first adventure`,
-      ];
-
-      return mockQuirks[Math.floor(Math.random() * mockQuirks.length)];
-    } finally {
-      setIsGenerating(false);
-    }
+    const others = quirks.filter((text) => text !== current);
+    return others[Math.floor(Math.random() * others.length)];
   };
 
   const getRecommendedOptions = () => {
@@ -130,9 +91,8 @@ export default function CharacterEnhancements({ isOptional = true }: CharacterEn
             {isOptional && <Badge variant="secondary">Optional</Badge>}
           </CardTitle>
           <CardDescription>
-            Add unique traits, quirks, and abilities that make your character memorable and provide
-            interesting roleplay opportunities. These enhancements can give mechanical benefits and
-            story hooks for your DM to use.
+            Add quirks, secrets and goals that make your character memorable. They go on the
+            character sheet and into the AI description. They change no numbers.
           </CardDescription>
         </CardHeader>
 
@@ -164,7 +124,7 @@ export default function CharacterEnhancements({ isOptional = true }: CharacterEn
           <AlertDescription>
             <strong>Recommended for your {state.character?.class?.name}:</strong>{' '}
             {recommended.map((opt) => opt.name).join(', ')}. These enhancements complement your
-            character build and provide great roleplay opportunities.
+            character.
           </AlertDescription>
         </Alert>
       )}
@@ -175,7 +135,7 @@ export default function CharacterEnhancements({ isOptional = true }: CharacterEn
         characterData={state.character}
         selections={selections}
         onSelectionChange={setSelections}
-        onAIGenerate={handleAIGenerate}
+        onPickByChance={pickQuirk}
         className="w-full"
       />
 
@@ -184,9 +144,7 @@ export default function CharacterEnhancements({ isOptional = true }: CharacterEn
         <Card>
           <CardHeader>
             <CardTitle className="text-lg">Your Character's Story</CardTitle>
-            <CardDescription>
-              Here's how your enhancements shape your character's personality and abilities:
-            </CardDescription>
+            <CardDescription>This goes on your character sheet:</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             {selections.map((selection) => {
@@ -198,12 +156,6 @@ export default function CharacterEnhancements({ isOptional = true }: CharacterEn
                   <div className="flex items-center gap-2 mb-1">
                     <span className="text-lg">{option.icon}</span>
                     <span className="font-medium">{option.name}</span>
-                    {selection.aiGenerated && (
-                      <Badge variant="outline" className="text-xs">
-                        <Sparkles className="w-3 h-3 mr-1" />
-                        AI
-                      </Badge>
-                    )}
                   </div>
                   <div className="text-sm text-muted-foreground space-y-1">
                     {Array.isArray(selection.value) ? (
@@ -232,8 +184,7 @@ export default function CharacterEnhancements({ isOptional = true }: CharacterEn
           <Info className="h-4 w-4" />
           <AlertDescription>
             <strong>Optional Step:</strong> You can skip enhancements and create a standard
-            character, or add them later. However, selecting enhancements now will give your DM more
-            material to work with for personalized story moments.
+            character.
           </AlertDescription>
         </Alert>
       )}

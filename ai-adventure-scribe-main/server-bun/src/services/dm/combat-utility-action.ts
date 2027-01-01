@@ -15,6 +15,9 @@ export async function resolveCombatUtilityAction(
     .replace(/^i\s+(?:try to\s+)?/i, '')
     .replace(/[.!]+$/, '');
   if (text.includes('?')) return null;
+  const { resolveTypedFeature } = await import('./combat-typed-feature.js');
+  const featureLine = await resolveTypedFeature(sessionId, userId, playerInput);
+  if (featureLine) return featureLine;
   const search = /^search\b/i.test(text);
   const help = /^help\b/i.test(text);
   const ready = /^ready\b/i.test(text);

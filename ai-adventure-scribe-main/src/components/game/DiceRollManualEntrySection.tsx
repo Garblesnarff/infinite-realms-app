@@ -7,6 +7,8 @@ interface DiceRollManualEntrySectionProps {
   manualMode: boolean;
   manualResult: string;
   resolvedFormula: string | null;
+  /** The lowest and the highest total that this roll can give, when they are known. */
+  totalRange?: { min: number; max: number } | null;
   onManualResultChange: (value: string) => void;
   onSubmit: () => void;
   onBackToRoll: () => void;
@@ -20,6 +22,7 @@ export const DiceRollManualEntrySection: React.FC<DiceRollManualEntrySectionProp
     manualMode,
     manualResult,
     resolvedFormula,
+    totalRange,
     onManualResultChange,
     onSubmit,
     onBackToRoll,
@@ -57,9 +60,9 @@ export const DiceRollManualEntrySection: React.FC<DiceRollManualEntrySectionProp
             value={manualResult}
             onChange={(e) => onManualResultChange(e.target.value)}
             placeholder={faceOnly ? 'd20 face, 1–20' : 'Enter total result...'}
-            className="text-center text-lg font-mono"
-            min="1"
-            max={faceOnly ? '20' : '100'}
+            className="text-center text-lg font-mono [body.ir-table-look_&]:!border-[#6b4a24] [body.ir-table-look_&]:!bg-[#fffaf0] [body.ir-table-look_&]:!text-[#2a1a0c] [body.ir-table-look_&]:placeholder:!text-[#5a4028]"
+            min={faceOnly ? 1 : (totalRange?.min ?? 1)}
+            max={faceOnly ? 20 : (totalRange?.max ?? 100)}
             aria-describedby={error ? errorId : undefined}
             aria-invalid={error ? true : undefined}
           />
@@ -89,7 +92,7 @@ export const DiceRollManualEntrySection: React.FC<DiceRollManualEntrySectionProp
               type="button"
               variant="outline"
               onClick={onBackToRoll}
-              className="min-h-11 flex-1"
+              className="min-h-11 flex-1 border-white/20 bg-white/[0.03] text-foreground hover:bg-white/10 [body.ir-table-look_&]:!text-[#2a1a0c]"
             >
               Back to Roll
             </Button>

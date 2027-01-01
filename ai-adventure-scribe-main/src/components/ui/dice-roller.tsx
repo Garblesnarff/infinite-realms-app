@@ -1,6 +1,8 @@
 import { Dice6, Plus, Minus } from 'lucide-react';
 import React, { useState } from 'react';
 
+import { LUCKY_WORDS, rollOneAgain } from '../../../shared/lucky';
+
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -12,6 +14,7 @@ interface DiceRollResult {
   modifier: number;
   advantage?: boolean;
   disadvantage?: boolean;
+  lucky?: boolean;
   timestamp: Date;
 }
 
@@ -23,6 +26,8 @@ interface DiceRollerProps {
   onRoll?: (result: DiceRollResult) => void;
   advantage?: boolean;
   disadvantage?: boolean;
+  /** The hero is a Halfling: a natural 1 on the d20 is rolled again once (#2327). */
+  lucky?: boolean;
   disabled?: boolean;
   displayOnly?: boolean;
 }
@@ -43,6 +48,7 @@ const DiceRoller: React.FC<DiceRollerProps> = ({
   onRoll,
   advantage = false,
   disadvantage = false,
+  lucky = false,
   disabled = false,
   displayOnly = false,
 }) => {
@@ -91,11 +97,17 @@ const DiceRoller: React.FC<DiceRollerProps> = ({
 
     const { count, sides, mod, groups } = parseDiceString(dice);
     let rolls: number[] = [];
+    let rolledAgain = false;
+    const luckyFaces = (faces: number[]): number[] => {
+      if (!lucky) return faces;
+      const { faces: next, again } = rollOneAgain(faces, () => rollDice(20));
+      rolledAgain = again;
+      return next;
+    };
 
     // Handle advantage/disadvantage for d20 rolls
     if (sides === 20 && count === 1 && (advantage || disadvantage)) {
-      const roll1 = rollDice(sides);
-      const roll2 = rollDice(sides);
+      const [roll1, roll2] = luckyFaces([rollDice(sides), rollDice(sides)]);
 
       if (advantage) {
         rolls = [Math.max(roll1, roll2)];
@@ -108,6 +120,7 @@ const DiceRoller: React.FC<DiceRollerProps> = ({
           rolls.push(rollDice(group.sides) * Math.sign(group.count));
         }
       }
+      if (sides === 20 && count === 1 && groups.length === 1) rolls = luckyFaces(rolls);
     }
 
     const total = rolls.reduce((sum, roll) => sum + roll, 0) + mod + appliedModifier;
@@ -118,6 +131,7 @@ const DiceRoller: React.FC<DiceRollerProps> = ({
       modifier: mod + appliedModifier,
       advantage,
       disadvantage,
+      ...(rolledAgain ? { lucky: true } : {}),
       timestamp: new Date(),
     };
 
@@ -211,7 +225,7 @@ const DiceRoller: React.FC<DiceRollerProps> = ({
                   getResultColor(),
                 )}
                 aria-live="polite"
-                aria-label={`Last roll total: ${lastRoll.total}. Formula: ${dice}${modifierText}. Individual rolls: ${lastRoll.rolls.join(', ')}.`}
+                aria-label={`Last roll total: ${lastRoll.total}. Formula: ${dice}${modifierText}. Individual rolls: ${lastRoll.rolls.join(', ')}.${lastRoll.lucky ? ` ${LUCKY_WORDS}.` : ''}`}
                 tabIndex={0}
               >
                 {lastRoll.total}
@@ -230,6 +244,7 @@ const DiceRoller: React.FC<DiceRollerProps> = ({
                     ? ` (Mod: ${lastRoll.modifier > 0 ? '+' : ''}${lastRoll.modifier})`
                     : ''}
                 </p>
+                {lastRoll.lucky && <p>{LUCKY_WORDS}.</p>}
               </div>
             </TooltipContent>
           </Tooltip>

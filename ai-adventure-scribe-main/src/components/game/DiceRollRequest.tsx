@@ -13,6 +13,7 @@ import { DiceRollActionButtons } from './DiceRollActionButtons';
 import { DiceRollManualEntrySection } from './DiceRollManualEntrySection';
 import { DiceRollModifierControls } from './DiceRollModifierControls';
 import { targetAcLabel } from '../../../shared/describe-attack-roll';
+import { racialTraitsOf } from '../../../shared/racial-traits';
 
 import type { RollRequest } from '@/types/roll-request';
 
@@ -21,6 +22,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { useOptionalCharacter } from '@/contexts/CharacterContext';
 import { DiceRollEmbed } from '@/features/game-session/components';
+import { DeathSaveStanding } from '@/features/game-session/components/game/dying/DeathSaveStanding';
 import { useInspirationArmed } from '@/features/game-session/contexts/inspiration-armed-context';
 import { useShowTargetNumbers } from '@/features/game-session/hooks/use-show-target-numbers';
 import { useDiceRollRequest, type RollResultHandler } from '@/hooks/game/use-dice-roll-request';
@@ -90,6 +92,7 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
       character,
       rollCalculation,
       resolvedFormula,
+      totalRange,
       effectiveManualMode,
       handleAutoRoll,
       handleDiceRollComplete,
@@ -100,11 +103,24 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
       toggleAdvantage,
       toggleDisadvantage,
     } = useDiceRollRequest({ request, onResult, onRollCommit });
+    // #2327: an attack, a check or a save of a Halfling. Damage has no luck.
+    const rollsLucky =
+      request.type !== 'damage' &&
+      request.type !== 'damage_taken' &&
+      isSingleD20Formula(request.formula) &&
+      racialTraitsOf(character?.race?.name, character?.subrace?.name).lucky;
     const { showTargetNumbers, setShowTargetNumbers } = useShowTargetNumbers();
     const hasInspiration = useOptionalCharacter()?.state.character?.inspiration === true;
     const { armed: inspirationArmed } = useInspirationArmed();
     // The hint teaches the coin. It is hidden once the coin is armed, or when advantage is already on.
-    const showInspirationHint = hasInspiration && !inspirationArmed && !hasAdvantage;
+    // Advantage is for a d20 roll only (#2107).
+    const showInspirationHint =
+      hasInspiration &&
+      !inspirationArmed &&
+      !hasAdvantage &&
+      request.type !== 'damage' &&
+      request.type !== 'damage_taken' &&
+      isSingleD20Formula(request.formula);
 
     const config = ROLL_TYPE_CONFIG[request.type] || DEFAULT_TYPE_CONFIG;
     const isRollPending = Boolean(requestId && pendingRollId === requestId);
@@ -237,7 +253,10 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
               )}
             </div>
 
-            {(request.dc != null || request.ac != null) && (
+            {request.type === 'death_save' && <DeathSaveStanding />}
+
+            {/* A death save has no hidden number: 10 is the rule for everybody. */}
+            {request.type !== 'death_save' && (request.dc != null || request.ac != null) && (
               <div
                 className={cn(
                   'flex flex-wrap items-center gap-2 text-sm [body.ir-table-look_&]:!text-[#2a1a0c]',
@@ -260,24 +279,18 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
                 >
                   Show target numbers: {showTargetNumbers ? 'On' : 'Off'}
                 </button>
-                {showInspirationHint &&
-                  request.type !== 'damage' &&
-                  request.type !== 'damage_taken' && (
-                    <span className="text-sm [body.ir-table-look_&]:!text-[#2a1a0c]">
-                      Tap the Inspiration coin to roll with advantage (2d20, keep the higher).
-                    </span>
-                  )}
+                {showInspirationHint && (
+                  <span className="text-sm [body.ir-table-look_&]:!text-[#2a1a0c]">
+                    Tap the Inspiration coin to roll with advantage (2d20, keep the higher).
+                  </span>
+                )}
               </div>
             )}
-            {showInspirationHint &&
-              request.dc == null &&
-              request.ac == null &&
-              request.type !== 'damage' &&
-              request.type !== 'damage_taken' && (
-                <p className={cn('text-sm [body.ir-table-look_&]:!text-[#2a1a0c]', beforeRollOnly)}>
-                  Tap the Inspiration coin to roll with advantage (2d20, keep the higher).
-                </p>
-              )}
+            {showInspirationHint && request.dc == null && request.ac == null && (
+              <p className={cn('text-sm [body.ir-table-look_&]:!text-[#2a1a0c]', beforeRollOnly)}>
+                Tap the Inspiration coin to roll with advantage (2d20, keep the higher).
+              </p>
+            )}
 
             {/* Modifier Breakdown */}
             {rollCalculation.breakdown.length > 1 && (
@@ -357,8 +370,8 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
               ) : (
                 <>
                   {showDiceAnimation && resolvedFormula && (
-                    // The dice card repeats the purpose shown above; on a phone that line goes.
-                    <div className="rounded-lg border border-white/10 p-2 max-[699px]:p-0 max-[699px]:[&_[title^='Purpose:']]:hidden">
+                    // The dice card repeats the purpose shown above, so that line goes (#2107).
+                    <div className="rounded-lg border border-white/10 p-2 max-[699px]:p-0 [&_[title^='Purpose:']]:hidden">
                       <DiceRollEmbed
                         expression={resolvedFormula}
                         purpose={request.purpose}
@@ -367,6 +380,7 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
                         showAnimation={true}
                         advantage={hasAdvantage && !hasDisadvantage}
                         disadvantage={hasDisadvantage && !hasAdvantage}
+                        lucky={rollsLucky}
                         isAttack={request.type === 'attack'}
                       />
                     </div>
@@ -388,6 +402,7 @@ export const DiceRollRequest: React.FC<DiceRollRequestProps> = React.memo(
               manualMode={manualMode}
               manualResult={manualResult}
               resolvedFormula={resolvedFormula}
+              totalRange={totalRange}
               onManualResultChange={setManualResult}
               onSubmit={handleManualSubmitClick}
               onBackToRoll={handleBackToRollClick}

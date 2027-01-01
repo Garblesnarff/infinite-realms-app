@@ -2,16 +2,23 @@ import { ArrowLeft } from 'lucide-react';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 
+import { ChronicleWay, StoryChronicle } from './StoryChronicle';
+import { TakeHeroOffer } from './TakeHeroOffer';
+import { useBackClosesPanel } from './use-back-closes-panel';
 import { planHasPaidFeatures } from '../../../../../../shared/plan-features';
 import './campaign-end-state.css';
 import { useShowTargetNumbers } from '../../../hooks/use-show-target-numbers';
 import { EngineResultCardView } from '../EngineResultCardView';
 
 import type { EngineResultCard } from '@/services/combat/engine-result-card';
+import type { AdventureGains } from '@/services/user-data-api';
 
 import { Button } from '@/components/ui/button';
 import { useOptionalAuth } from '@/contexts/AuthContext';
+import { SmallPicture } from '@/features/campaigns/table/SmallPicture';
+import { END_CHRONICLE_HASH } from '@/features/own-hero/legend-goal';
 import { chooseAdventureHref } from '@/features/own-hero/own-hero-links';
+import { isFreePlan } from '@/features/session-start/use-free-hero-adventures';
 
 export type CampaignEndMode = 'fallen' | 'complete';
 
@@ -34,13 +41,20 @@ export interface CampaignEndStateProps {
   finalCards?: EngineResultCard[];
   summary?: string | null;
   storyContent?: React.ReactNode;
+  /** #2373: the finished session whose chronicle the screen names. */
+  sessionId?: string | null;
   portraitUrl?: string | null;
   chapter?: string | null;
   epitaph?: string | null;
   narration?: string | null;
   runSummary?: CampaignRunSummary | null;
   identity?: string | null;
+  /** The level on the hero's sheet, for the offer to take him on (#2393). */
+  level?: number | null;
+  /** The hero's XP in all. */
   experience?: number | null;
+  /** #2373: what this adventure gave. */
+  gains?: AdventureGains | null;
   /**
    * #1239: character the "take into a new adventure" offer carries. Legend
    * opens the list of adventures only when this is set (#2326).
@@ -53,6 +67,8 @@ export interface CampaignEndStateProps {
    */
   premade?: boolean;
   premadeKept?: boolean;
+  /** #2354: a one-shot does not go on after a death: a new hero starts it from the beginning. */
+  oneShot?: boolean;
   /** A live death fades the screen in over 400 ms. A reload does not. */
   fadeIn?: boolean;
 }
@@ -65,58 +81,13 @@ function offerTakeHero(premade: boolean | undefined, premadeKept: boolean | unde
   return premade !== true || premadeKept === true;
 }
 
-const LEGEND_GATE_SENTENCE =
-  'Your hero and their story are saved. Upgrade to the Legend plan to take them into a new adventure.';
-
-function TakeHeroOffer({
-  name,
-  characterId,
-}: {
-  name: string;
-  characterId?: string | null;
-}): React.ReactElement {
-  const auth = useOptionalAuth();
-  const navigate = useNavigate();
-  const [gateOpen, setGateOpen] = React.useState(false);
-  const paid = planHasPaidFeatures(auth?.userPlan);
-  const planLoading = auth?.userPlanLoading === true;
-  const planFailed = auth?.userPlanError === true;
-  const onTake = (): void => {
-    if (paid && characterId) {
-      navigate(chooseAdventureHref(characterId));
-      return;
-    }
-    // No provider (the end state can render outside auth in tests) and a
-    // known free plan show the gate. A plan that is still loading, or a
-    // failed plan fetch, must not be painted as Free (#351) and must not
-    // open the list.
-    if (auth == null || (!planLoading && !planFailed && !paid)) {
-      setGateOpen(true);
-    }
-  };
-  return (
-    <div className="space-y-2">
-      <Button
-        type="button"
-        data-testid="completion-screen-take-hero"
-        variant="outline"
-        className="min-h-11 w-full border-white/20 bg-transparent text-foreground hover:border-infinite-gold/60 hover:bg-infinite-gold/10 hover:text-infinite-gold-light"
-        onClick={onTake}
-      >
-        Take {name} into a new adventure
-      </Button>
-      {gateOpen ? (
-        <p
-          role="status"
-          data-testid="take-hero-legend-gate"
-          className="text-center text-sm leading-relaxed text-white/75"
-        >
-          {LEGEND_GATE_SENTENCE}
-        </p>
-      ) : null}
-    </div>
-  );
-}
+/** The main way on: a brass button that stays at the bottom of a phone screen. */
+const MAIN_WAY =
+  'mt-[26px] max-md:sticky max-md:bottom-0 max-md:z-[2] max-md:-mx-4 max-md:mt-[22px] max-md:border-t max-md:border-white/10 max-md:bg-infinite-dark/95 max-md:px-4 max-md:pb-[calc(14px+env(safe-area-inset-bottom,0px))] max-md:pt-3.5 max-md:[body.ir-table-look_&]:border-[rgba(213,176,112,.25)] max-md:[body.ir-table-look_&]:bg-[linear-gradient(to_top,#070b14_80%,rgba(7,11,20,0))]';
+const MAIN_BUTTON =
+  'ir-end-brass ir-display min-h-[52px] w-full rounded-xl border border-infinite-gold bg-infinite-gold text-lg font-bold tracking-wide text-infinite-dark disabled:cursor-not-allowed disabled:opacity-50';
+const SIDE_BUTTON =
+  'ir-end-gbtn min-h-12 w-full rounded-[10px] border border-white/20 bg-transparent text-[15px] font-bold text-white/80 disabled:cursor-not-allowed disabled:opacity-50';
 
 function isKnownRunSummary(
   summary: CampaignRunSummary | null | undefined,
@@ -162,8 +133,9 @@ function Portrait({ name, portraitUrl }: { name: string; portraitUrl?: string | 
     );
   }
   return (
-    <img
-      src={portraitUrl}
+    <SmallPicture
+      source={portraitUrl}
+      pixels={[384, 384]}
       alt={name}
       onError={() => setHasError(true)}
       className="ir-end-portrait h-24 w-24 shrink-0 rounded-full border-2 border-infinite-gold/55 object-cover md:h-32 md:w-32 [body.ir-table-look_&]:h-32 [body.ir-table-look_&]:w-32 [body.ir-table-look_&]:border-transparent [body.ir-table-look_&]:grayscale-[.85] [body.ir-table-look_&]:brightness-90"
@@ -171,10 +143,48 @@ function Portrait({ name, portraitUrl }: { name: string; portraitUrl?: string | 
   );
 }
 
+function Gains({ gains }: { gains: AdventureGains }): React.ReactElement | null {
+  if (!gains.xp && !gains.gold && gains.items.length === 0) return null;
+  return (
+    <section
+      aria-labelledby="adventure-gains"
+      data-testid="completion-screen-gains"
+      className="mt-[22px] text-left"
+    >
+      <h2
+        id="adventure-gains"
+        className="ir-display ir-end-kicker mb-2 text-xs font-bold tracking-[0.16em] text-infinite-gold max-[700px]:text-sm"
+      >
+        THIS ADVENTURE GAVE
+      </h2>
+      <dl className="ir-end-card grid grid-cols-2 overflow-hidden rounded-[10px] border border-white/10 bg-black/20">
+        <Stat label="XP won" value={gains.xp ? gains.xp.toLocaleString() : null} />
+        <Stat label="Gold found" value={gains.gold ? `${gains.gold.toLocaleString()} gp` : null} />
+        {gains.items.length > 0 && (
+          <div className="col-span-2 min-w-0 px-3 py-2.5 text-left">
+            <dt className="ir-end-muted text-[13px] text-white/65 max-[700px]:text-sm">Items</dt>
+            <dd className="ir-end-body mt-0.5 break-words text-base text-white/90">
+              {gains.items
+                .map((item) => (item.quantity > 1 ? `${item.name} (${item.quantity})` : item.name))
+                .join(', ')}
+            </dd>
+          </div>
+        )}
+      </dl>
+    </section>
+  );
+}
+
 export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
   const navigate = useNavigate();
+  const auth = useOptionalAuth();
   const headingRef = React.useRef<HTMLHeadingElement>(null);
-  const [view, setView] = React.useState<'end' | 'story'>('end');
+  const [view, setView] = React.useState<'end' | 'story' | 'chronicle'>(
+    // The way back from the plan page opens the chronicle (#2393).
+    window.location.hash === END_CHRONICLE_HASH ? 'chronicle' : 'end',
+  );
+  // The phone's Back leaves the story or the chronicle for the end page, not the game (#2402).
+  useBackClosesPanel(view !== 'end', () => setView('end'));
   const { showTargetNumbers } = useShowTargetNumbers();
 
   const name = props.characterName?.trim() || 'Your character';
@@ -195,6 +205,26 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
   const experience = typeof props.experience === 'number' ? props.experience : null;
   const runSummary = isKnownRunSummary(props.runSummary) ? props.runSummary : null;
   const prefix = isFallen ? 'death' : 'completion';
+  // #2326: a fallen hero starts no new adventure (the server refuses it).
+  const offersHero = !isFallen && offerTakeHero(props.premade, props.premadeKept);
+  const heroToTake =
+    offersHero && planHasPaidFeatures(auth?.userPlan) ? (props.characterId ?? null) : null;
+
+  // On a phone the main button stays at the bottom, and it was the only way on that the first screen
+  // showed. On Free the way to the offer stands under it (#2402).
+  const showsOffer = offersHero && isFreePlan(auth?.userPlan);
+  const offerRef = React.useRef<HTMLDivElement>(null);
+
+  // With two buttons these words stand under the bar, which hid the way to the story (#2393).
+  const newHeroWords = (
+    <p className="ir-end-muted mt-2 text-center text-sm leading-snug text-white/60">
+      {isFallen
+        ? props.oneShot
+          ? `A new hero starts ${title || 'this adventure'} from the beginning. ${name}’s story is kept.`
+          : `${title || 'This campaign'} goes on. ${name}’s story is kept.`
+        : `Begin ${campaignName} again with a new hero. ${name}’s story is kept.`}
+    </p>
+  );
 
   React.useEffect(() => {
     document.title = isFallen
@@ -203,9 +233,18 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
     headingRef.current?.focus();
   }, [isFallen, name]);
 
-  if (view === 'story' && props.storyContent) {
+  const page =
+    view === 'chronicle' && props.sessionId ? (
+      <StoryChronicle sessionId={props.sessionId} />
+    ) : view === 'story' ? (
+      props.storyContent
+    ) : null;
+  if (page) {
     return (
       <main
+        // The keys make this page and the end page two scroll boxes. With one, the story opened
+        // at the place to which the end page was scrolled (#2383).
+        key={view}
         data-testid={`${prefix}-screen-story`}
         className="ir-end-screen flex h-full min-h-0 w-full flex-col overflow-x-hidden bg-infinite-dark text-foreground"
       >
@@ -232,9 +271,7 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
           </div>
         </header>
         <div className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden">
-          <div className="mx-auto min-w-0 max-w-[640px] break-words px-4 py-4 md:px-0">
-            {props.storyContent}
-          </div>
+          <div className="mx-auto min-w-0 max-w-[640px] break-words px-4 py-4 md:px-0">{page}</div>
         </div>
       </main>
     );
@@ -242,6 +279,7 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
 
   return (
     <main
+      key="end"
       data-testid={isFallen ? 'death-screen' : 'completion-screen'}
       className={`ir-end-screen relative flex h-full min-h-0 w-full flex-1 flex-col overflow-hidden bg-infinite-dark text-foreground${props.fadeIn ? ' ir-end-fade-in' : ''}`}
     >
@@ -283,7 +321,7 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
             </div>
             <p className="ir-end-body mt-3.5 text-base leading-normal text-white/75">
               {isFallen
-                ? 'Their story ends here. The adventure continues.'
+                ? `Their story ends here.${props.oneShot ? '' : ' The adventure continues.'}`
                 : `${name} has finished ${campaignName}. The story is complete.`}
             </p>
           </header>
@@ -364,12 +402,14 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
             </section>
           )}
 
+          {!isFallen && props.gains && <Gains gains={props.gains} />}
+
           {!isFallen && experience !== null && (
             <p
               data-testid="completion-screen-experience"
               className="ir-display ir-end-title mt-4 text-center text-sm text-infinite-gold-light"
             >
-              {experience.toLocaleString()} XP
+              {experience.toLocaleString()} XP in all
             </p>
           )}
 
@@ -404,26 +444,77 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
               </svg>
             </button>
           )}
+          {props.sessionId && (
+            <ChronicleWay sessionId={props.sessionId} onOpen={() => setView('chronicle')} />
+          )}
+          {offersHero && (
+            <div ref={offerRef} tabIndex={-1} className="scroll-mt-4 !outline-none">
+              <TakeHeroOffer
+                name={name}
+                characterId={props.characterId ?? null}
+                level={props.level ?? null}
+                experience={experience}
+              />
+            </div>
+          )}
 
-          {props.chooseHeroHref !== null && (
-            <div className="mt-[26px] max-md:sticky max-md:bottom-0 max-md:z-[2] max-md:-mx-4 max-md:mt-[22px] max-md:border-t max-md:border-white/10 max-md:bg-infinite-dark/95 max-md:px-4 max-md:pb-[calc(14px+env(safe-area-inset-bottom,0px))] max-md:pt-3.5 max-md:[body.ir-table-look_&]:border-[rgba(213,176,112,.25)] max-md:[body.ir-table-look_&]:bg-[linear-gradient(to_top,#070b14_80%,rgba(7,11,20,0))]">
+          {heroToTake && (
+            <div className={MAIN_WAY}>
               <button
                 type="button"
-                data-testid={`${prefix}-screen-new-character`}
-                className="ir-end-brass ir-display min-h-[52px] w-full rounded-xl border border-infinite-gold bg-infinite-gold text-lg font-bold tracking-wide text-infinite-dark disabled:cursor-not-allowed disabled:opacity-50"
-                onClick={() => {
-                  if (props.chooseHeroHref) navigate(props.chooseHeroHref);
-                }}
-                disabled={props.chooseHeroPending}
+                data-testid="completion-screen-take-hero"
+                className={MAIN_BUTTON}
+                onClick={() => navigate(chooseAdventureHref(heroToTake))}
               >
-                {isFallen ? 'Choose a new hero' : 'Begin again with a new hero'}
+                Take {name} into a new adventure
               </button>
               <p className="ir-end-muted mt-2 text-center text-sm leading-snug text-white/60">
-                {isFallen
-                  ? `${title || 'This campaign'} goes on. ${name}’s story is kept.`
-                  : `Begin ${campaignName} again with a new hero. ${name}’s story is kept.`}
+                {name} keeps level, XP, gold, items and spells.
               </p>
             </div>
+          )}
+
+          {props.chooseHeroHref !== null && (
+            <>
+              <div
+                className={
+                  heroToTake
+                    ? 'mt-3.5'
+                    : `${MAIN_WAY}${showsOffer ? ' max-md:grid max-md:grid-cols-2 max-md:gap-2.5' : ''}`
+                }
+              >
+                <button
+                  type="button"
+                  data-testid={`${prefix}-screen-new-character`}
+                  className={
+                    heroToTake
+                      ? SIDE_BUTTON
+                      : `${MAIN_BUTTON}${showsOffer ? ' max-md:px-2 max-md:text-base max-md:leading-tight' : ''}`
+                  }
+                  onClick={() => {
+                    if (props.chooseHeroHref) navigate(props.chooseHeroHref);
+                  }}
+                  disabled={props.chooseHeroPending}
+                >
+                  {isFallen ? 'Choose a new hero' : 'Begin again with a new hero'}
+                </button>
+                {!showsOffer && newHeroWords}
+                {showsOffer && (
+                  <button
+                    type="button"
+                    data-testid="completion-screen-see-offer"
+                    className={`${SIDE_BUTTON} break-words px-2 leading-tight md:hidden max-md:!bg-[#0c1220]`}
+                    onClick={() => {
+                      offerRef.current?.scrollIntoView({ block: 'start' });
+                      offerRef.current?.focus({ preventScroll: true });
+                    }}
+                  >
+                    Take {name} into a new adventure
+                  </button>
+                )}
+              </div>
+              {showsOffer && newHeroWords}
+            </>
           )}
 
           <button
@@ -443,13 +534,6 @@ export const CampaignEndState: React.FC<CampaignEndStateProps> = (props) => {
               Back to your adventures
             </a>
           </div>
-
-          {/* #2326: a fallen hero starts no new adventure (the server refuses it). */}
-          {!isFallen && offerTakeHero(props.premade, props.premadeKept) && (
-            <div className="mt-4">
-              <TakeHeroOffer name={name} characterId={props.characterId} />
-            </div>
-          )}
         </div>
       </div>
     </main>

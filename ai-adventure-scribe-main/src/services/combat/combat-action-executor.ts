@@ -19,6 +19,7 @@ export {
 } from './combat-action-boundary';
 
 import type { CombatActionOrigin } from './combat-action-origin';
+import type { TypedAttackRider } from '@/services/combat/typed-attack-rider';
 import type { DamageType } from '@/types/combat';
 
 import { logServerRequestId } from '@/infrastructure/api/request-id-log';
@@ -105,6 +106,8 @@ export interface StructuredCombatAction {
   /** #1639: the off-hand attack, a bonus action after the Attack action with a light melee weapon. */
   off_hand?: boolean;
   reckless?: boolean;
+  /** #2261: Reckless Attack or Divine Smite in the player's own words, until the menu confirms it. */
+  typed_rider?: TypedAttackRider;
   /** #1233: a Metamagic option armed for this cast; the server checks it and spends the points. */
   metamagic?: string;
   /**
@@ -274,6 +277,8 @@ export interface CombatRefusalDetails {
   resource?: string;
   id?: string;
   reason?: string;
+  /** With `reason: 'no_ammunition'`: what is missing ("bolts"). */
+  ammunition?: string;
   /** The server's machine-readable code, e.g. COMBAT_INTENT_IN_FLIGHT for a 409. */
   code?: string;
   stage?: string;

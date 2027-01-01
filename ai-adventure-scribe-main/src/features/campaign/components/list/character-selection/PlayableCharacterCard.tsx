@@ -7,6 +7,7 @@ import { resolveCampaignArtwork } from '@/components/campaigns/campaign-artwork'
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Z_INDEX } from '@/constants/z-index';
+import { SmallPicture, useSmallBackground } from '@/features/campaigns/table/SmallPicture';
 import { cn } from '@/lib/utils';
 import { isFallenCharacter } from '@/utils/character/vital-state';
 
@@ -37,7 +38,11 @@ export const PlayableCharacterCard: React.FC<PlayableCharacterCardProps> = ({
     | NonNullable<Character['character_stats']>[]
     | undefined;
   const stats = Array.isArray(cs) ? cs[0] : cs;
-  const backgroundImage = resolveCampaignArtwork(character.background_image);
+  const backgroundImage = useSmallBackground(
+    resolveCampaignArtwork(character.background_image),
+    [1080, 1080],
+    'contain',
+  );
   const summary = `${character.name}, Level ${character.level} ${character.race} ${character.class}`;
   const fallen = isFallenCharacter(character);
   const reason = fallen ? 'Fallen' : locked ? 'Needs Legend' : null;
@@ -90,8 +95,9 @@ export const PlayableCharacterCard: React.FC<PlayableCharacterCardProps> = ({
         <div className="absolute inset-0 bg-gradient-to-b from-transparent via-background/80 to-background" />
         {character.avatar_url && (
           <div className="absolute -bottom-8 left-4" style={{ zIndex: Z_INDEX.DROPDOWN }}>
-            <img
-              src={character.avatar_url}
+            <SmallPicture
+              source={character.avatar_url}
+              pixels={[192, 192]}
               alt=""
               className="w-16 h-16 rounded-full object-cover border-4 border-infinite-gold/80 shadow-lg shadow-infinite-gold/50 transition-all duration-300 group-hover:scale-110 group-hover:border-infinite-purple group-hover:shadow-infinite-purple/70"
             />

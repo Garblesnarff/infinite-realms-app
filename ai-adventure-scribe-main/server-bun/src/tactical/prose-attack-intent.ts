@@ -173,6 +173,8 @@ export function inferProseAttackIntent(
   combatActive: boolean,
   playerInput?: string,
   heldSpells: readonly string[] = [],
+  /** The foes that the player's words aim at, when `typedTarget` read them (#2253). */
+  aimedAt?: string[][],
 ): ProseAttackInference | null {
   if (!combatActive) return null;
   if (declaresAnAttack(response)) return null;
@@ -201,7 +203,10 @@ export function inferProseAttackIntent(
 
   // A player who names no creature ("I finish it off") means the nearest hostile on the board,
   // which is the engine's geometry; narration never picks the target for a player's words.
-  let target = targetFromProse(digest, actor, source, Boolean(playerWords));
+  const aimed = (aimedAt?.at(-1) ?? []).flatMap((id) => digest.entities.get(id) ?? []);
+  let target = aimed.length
+    ? nearestOf(actor, aimed, true)
+    : targetFromProse(digest, actor, source, Boolean(playerWords));
   if (target === null && playerWords) target = nearestHostile(digest, actor);
   if (target === 'tie') {
     combatLogger.info(

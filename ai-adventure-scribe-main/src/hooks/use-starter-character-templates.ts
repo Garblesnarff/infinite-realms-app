@@ -127,6 +127,8 @@ export function mapTemplateRow(row: Record<string, unknown>): StarterCharacterTe
   };
 }
 
+const NO_TEMPLATES: StarterCharacterTemplate[] = [];
+
 /**
  * Fetch character templates for a specific starter campaign
  *
@@ -136,25 +138,23 @@ export function mapTemplateRow(row: Record<string, unknown>): StarterCharacterTe
 export function useStarterCharacterTemplates(
   campaignId: string | undefined,
 ): UseStarterCharacterTemplatesResult {
-  const [templates, setTemplates] = useState<StarterCharacterTemplate[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<Error | null>(null);
   const [requestVersion, setRequestVersion] = useState(0);
+  const [answer, setAnswer] = useState<{
+    campaignId: string;
+    version: number;
+    templates: StarterCharacterTemplate[];
+    error: Error | null;
+  } | null>(null);
   const retry = useCallback(() => setRequestVersion((version) => version + 1), []);
 
   useEffect(() => {
-    if (!campaignId) {
-      setTemplates([]);
-      setIsLoading(false);
-      setError(null);
-      return;
-    }
+    if (!campaignId) return;
+    const asked = { campaignId, version: requestVersion };
+    let live = true;
 
     async function fetchTemplates(): Promise<void> {
-      setIsLoading(true);
-      setError(null);
       try {
-        const data = await listStartableHeroRows(campaignId!);
+        const data = await listStartableHeroRows(asked.campaignId);
         const mapped = data.flatMap((row) => {
           try {
             return [mapTemplateRow(row)];
@@ -163,17 +163,30 @@ export function useStarterCharacterTemplates(
             return [];
           }
         });
-        setTemplates(mapped);
+        if (live) setAnswer({ ...asked, templates: mapped, error: null });
       } catch (err) {
-        setTemplates([]);
-        setError(err instanceof Error ? err : new Error('Failed to fetch character templates'));
-      } finally {
-        setIsLoading(false);
+        if (!live) return;
+        setAnswer({
+          ...asked,
+          templates: NO_TEMPLATES,
+          error: err instanceof Error ? err : new Error('Failed to fetch character templates'),
+        });
       }
     }
 
-    fetchTemplates();
+    void fetchTemplates();
+    return () => {
+      live = false;
+    };
   }, [campaignId, requestVersion]);
+
+  // Read from the answer, not from a flag that an effect sets: in the render where the campaign
+  // arrives no request has started yet, and "not loading, no heroes" there made the campaign page
+  // throw away the hero chosen before sign-in (#2344).
+  const ofCampaign = campaignId && answer?.campaignId === campaignId ? answer : null;
+  const isLoading = Boolean(campaignId) && ofCampaign?.version !== requestVersion;
+  const templates = ofCampaign?.templates ?? NO_TEMPLATES;
+  const error = isLoading ? null : (ofCampaign?.error ?? null);
 
   return useMemo(
     () => ({ templates, isLoading, error, retry }),

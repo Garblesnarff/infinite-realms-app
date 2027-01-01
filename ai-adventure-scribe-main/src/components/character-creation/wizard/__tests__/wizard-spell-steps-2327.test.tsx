@@ -273,3 +273,122 @@ describe('#2327 the spell steps of the wizard', () => {
     expect(net.sent).toEqual([]);
   });
 });
+
+describe('#2373 one number of prepared spells', () => {
+  it.each([
+    ['Cleric', { wisdom: score(16) }, 4],
+    ['Druid', { wisdom: score(14) }, 3],
+    ['Wizard', { intelligence: score(15) }, 3],
+    ['Cleric', { wisdom: score(6) }, 1],
+  ])('a %s with %o reads the same on both steps', async (className, scores, count) => {
+    const abilityScores = {
+      strength: score(10),
+      dexterity: score(10),
+      constitution: score(10),
+      intelligence: score(10),
+      wisdom: score(10),
+      charisma: score(10),
+      ...scores,
+    };
+    // Half-Orc: his race changes neither Wisdom nor Intelligence.
+    await wizardAt('Spells', { className, race: 'Half-Orc', subrace: '', abilityScores });
+    const spells = `spell${count === 1 ? '' : 's'}`;
+    expect(screen.getByText(`Can prepare ${count} ${spells}.`)).toBeInTheDocument();
+    await openStep('Advanced Spellcasting');
+    expect(
+      screen.getByText(new RegExp(`Choose ${count} ${spells} to prepare`)),
+    ).toBeInTheDocument();
+  });
+
+  it('a Bard prepares none, so the step names no number', async () => {
+    await wizardAt('Spells', { className: 'Bard' });
+    expect(screen.queryByText(/Can prepare/)).not.toBeInTheDocument();
+  });
+});
+
+describe('#2373 point buy with points left', () => {
+  const scoresOf = (value: number) => ({
+    strength: score(value),
+    dexterity: score(value),
+    constitution: score(value),
+    intelligence: score(value),
+    wisdom: score(value),
+    charisma: score(value),
+  });
+  const onScores = (): boolean => screen.queryByText('Point Buy System') !== null;
+
+  it('says how many are left, and goes on only when the player says so', async () => {
+    await wizardAt('Ability Scores', {
+      className: 'Fighter',
+      abilityScoreMethod: 'pointBuy',
+      abilityScores: scoresOf(10),
+    });
+    await press('Continue');
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('You have 15 points left to spend');
+    await press('Spend them');
+    expect(onScores()).toBe(true);
+
+    act(() =>
+      update({ abilityScores: { ...scoresOf(12), strength: score(15), wisdom: score(9) } }),
+    );
+    await press('Continue');
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('You have 1 point left to spend');
+    await press('Go on without them');
+    expect(onScores()).toBe(false);
+    expect(net.toasts).toEqual([]);
+  });
+
+  it.each([
+    [
+      'all 27 points are spent',
+      'pointBuy',
+      { ...scoresOf(12), strength: score(15), wisdom: score(10) },
+    ],
+    ['the scores were rolled', 'roll', scoresOf(10)],
+    ['the scores are the standard array', 'standardArray', scoresOf(10)],
+  ] as const)('says nothing when %s', async (_why, abilityScoreMethod, abilityScores) => {
+    await wizardAt('Ability Scores', { className: 'Fighter', abilityScoreMethod, abilityScores });
+    await press('Continue');
+    expect(net.toasts).toEqual([]);
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(onScores()).toBe(false);
+  });
+});
+
+describe('#2373 the wizard promises only what is there', () => {
+  beforeEach(() => {
+    // The height slider measures itself.
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe(): void {}
+        unobserve(): void {}
+        disconnect(): void {}
+      },
+    );
+    return () => vi.unstubAllGlobals();
+  });
+
+  it('names no bonus that the sheet does not have', async () => {
+    await wizardAt('Enhancements', { className: 'Fighter' });
+    const read: string[] = [];
+    for (const tab of screen.getAllByRole('tab')) {
+      fireEvent.mouseDown(tab, { button: 0 });
+      read.push(document.body.textContent ?? '');
+    }
+    const all = read.join(' ');
+    expect(all).toContain('Combat Specialties');
+    expect(all).toContain('Social Connections');
+    expect(all).not.toMatch(/Skill Bonus|Expertise:|mechanical benefits|your DM/);
+    expect(document.body).toHaveTextContent('They change no numbers.');
+  });
+
+  it.each([
+    ['Physical', 'used for the portrait and the AI description of your character.'],
+    ['Personality', 'They stand on your character sheet'],
+  ])('the step %s does not say that the game reads it', async (label, words) => {
+    await wizardAt(label, { className: 'Fighter' });
+    expect(document.body).not.toHaveTextContent(/during gameplay|will shape how your character/);
+    expect(document.body).toHaveTextContent(words);
+  });
+});

@@ -11,6 +11,7 @@ import type { AIResponse } from '@/services/ai/shared/types';
 import type { CombatEntryOutcome } from '@/services/combat/combat-entry-confirmation-bridge';
 
 import { confirmCombatEntry } from '@/hooks/ai/combat-entry-hold';
+import { toast } from '@/hooks/use-toast';
 import { SessionExpiredError } from '@/infrastructure/api/rest-client';
 import logger from '@/lib/logger';
 import {
@@ -164,6 +165,34 @@ async function encounterIdFromActive(sessionId: string): Promise<string | null> 
   return typeof body?.combat?.id === 'string' ? body.combat.id : null;
 }
 
+/** The refusals whose sentence is written for the player. Any other text of the server is not shown. */
+const REFUSALS_FOR_THE_PLAYER = new Set(['hero_dead']);
+
+/**
+ * #2359: the server starts no fight for a dead hero. He reads why, and the story shows that he has
+ * fallen: `MessageHandler` hears the event, and `isTerminalDefeatError` knows the error, as when the
+ * server refuses a dead hero's message. Any other refusal gives null.
+ */
+async function deadHeroRefusal(sessionId: string, response: Response): Promise<Error | null> {
+  if (response.status !== 422) return null;
+  const body = (await response.json().catch(() => null)) as {
+    error?: unknown;
+    details?: { reason?: unknown } | null;
+  } | null;
+  if (!REFUSALS_FOR_THE_PLAYER.has(body?.details?.reason as string)) return null;
+  if (typeof body?.error !== 'string') return null;
+  toast({ title: 'No fight', description: body.error });
+  // STORY_ENDED_EVENT of `use-held-entry-recovery.ts`; no summary means that the hero fell.
+  window.dispatchEvent(
+    new CustomEvent('session-story-ended', { detail: { sessionId, summary: null } }),
+  );
+  return Object.assign(new Error(body.error), {
+    name: 'CombatEntryFailedError',
+    status: 409,
+    payload: { ...body, terminalState: 'party_defeated' },
+  });
+}
+
 async function runDelivery(args: DeliveryArgs): Promise<CombatEntryDeliveryResult> {
   // A fight already on the board does not get another Strike card. The poll
   // reaches this after the handler has seated; the handler's own late call
@@ -209,6 +238,8 @@ async function runDelivery(args: DeliveryArgs): Promise<CombatEntryDeliveryResul
       }
     }
     logger.warn('[CombatEntry] server refused explicit entry', { status: enterResponse.status });
+    const heroIsDead = await deadHeroRefusal(args.sessionId, enterResponse);
+    if (heroIsDead) throw heroIsDead;
     throw Object.assign(new Error(COMBAT_ENTRY_FAILURE_NOTICE), {
       name: 'CombatEntryFailedError',
       status: enterResponse.status,

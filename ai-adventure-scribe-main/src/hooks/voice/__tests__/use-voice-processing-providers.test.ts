@@ -86,6 +86,7 @@ describe('useVoiceProcessing with voice providers', () => {
       expect.objectContaining({ text: 'The gate creaks.' }),
       expect.any(AbortSignal),
       expect.any(Function),
+      undefined,
     );
     expect(playAudioSegment).not.toHaveBeenCalled();
   });

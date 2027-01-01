@@ -8,6 +8,7 @@
  */
 
 import { openRouterService, type UploadOptions } from './openrouter-service';
+import { requestPicture } from './picture-request';
 
 import logger from '@/lib/logger';
 
@@ -26,7 +27,6 @@ interface CampaignData {
 }
 
 interface ImageGenerationOptions {
-  retryAttempts?: number;
   fallbackToDefault?: boolean;
   storage?: UploadOptions;
   model?: string;
@@ -36,7 +36,6 @@ interface ImageGenerationOptions {
  * Service class for generating campaign background images
  */
 export class CampaignImageGenerator {
-  private maxRetries = 3;
   private defaultFallbackImage = '/card-placeholder.svg';
 
   /**
@@ -49,17 +48,15 @@ export class CampaignImageGenerator {
     campaignData: CampaignData,
     options: ImageGenerationOptions = {},
   ): Promise<string> {
-    const {
-      retryAttempts = this.maxRetries,
-      fallbackToDefault = true,
-      model = 'google/gemini-2.5-flash-image',
-    } = options;
+    const { fallbackToDefault = true, model = 'google/gemini-2.5-flash-image' } = options;
 
     try {
       const prompt = this.createImagePrompt(campaignData);
       logger.info('Generating campaign image with prompt:', prompt);
 
-      const base64Image = await this.generateWithRetry(prompt, retryAttempts, model);
+      const base64Image = await requestPicture(() =>
+        openRouterService.generateImage({ prompt, model }),
+      );
       const imageUrl = await openRouterService.uploadImage(base64Image, options.storage);
 
       logger.info('Successfully generated campaign image');
@@ -273,38 +270,6 @@ export class CampaignImageGenerator {
     }
 
     return '';
-  }
-
-  /**
-   * Generate image with retry logic
-   */
-  private async generateWithRetry(
-    prompt: string,
-    maxAttempts: number,
-    model: string,
-  ): Promise<string> {
-    let lastError: Error | null = null;
-
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      try {
-        logger.info(`Image generation attempt ${attempt}/${maxAttempts} using ${model}`);
-        return await openRouterService.generateImage({
-          prompt,
-          model,
-        });
-      } catch (error) {
-        lastError = error instanceof Error ? error : new Error('Unknown error');
-        logger.warn(`Attempt ${attempt} failed:`, lastError.message);
-
-        if (attempt < maxAttempts) {
-          // Wait before retry with exponential backoff
-          const waitTime = Math.pow(2, attempt - 1) * 1000;
-          await new Promise((resolve) => setTimeout(resolve, waitTime));
-        }
-      }
-    }
-
-    throw lastError || new Error('All generation attempts failed');
   }
 }
 

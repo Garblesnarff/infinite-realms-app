@@ -1,10 +1,10 @@
 // SDK Imports
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { useState, useCallback, useMemo } from 'react';
+import { useState, useCallback, useMemo, useRef } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 
 // Project Imports
-import type { ChatMessage } from '@/types/game';
+import type { ChatMessage, MessageContext } from '@/types/game';
 
 import { useToast } from '@/hooks/use-toast'; // Assuming kebab-case
 import { isNetworkError, SessionExpiredError } from '@/infrastructure/api/rest-client';
@@ -40,6 +40,13 @@ function isClientRefusal(error: unknown): boolean {
   );
 }
 
+/**
+ * Words of the player that the server cannot tell apart from the same words sent again. A roll is
+ * not one of them: the server keeps one row for each `rollRequestId`.
+ */
+const isPlayersWords = (message: ChatMessage): boolean =>
+  message.sender === 'player' && !message.context?.rollRequestId;
+
 type QueueStatus = 'idle' | 'processing' | 'error' | 'retrying';
 
 /**
@@ -74,11 +81,43 @@ export const persistableStoryTrackers = (
   return trackers.length > 0 ? { storyTrackers: trackers } : {};
 };
 
+type DeclaredKey<T> = keyof { [K in keyof T as string extends K ? never : K]: T[K] };
+
+/**
+ * #2383: what happens to each field of `MessageContext` when its message is saved. The type asks for
+ * every declared field, so a new one does not compile until somebody decides. `diceRoll` was lost in
+ * silence: the row in the story showed "Rolled 1d20+3" with no result.
+ */
+export const CONTEXT_FIELD_ON_SAVE: Record<
+  DeclaredKey<MessageContext>,
+  'saved' | `not saved: ${string}`
+> = {
+  location: 'saved',
+  emotion: 'saved',
+  intent: 'saved',
+  combat_transition: 'saved',
+  combatEngineBlocks: 'saved',
+  engineCards: 'saved',
+  combatEnded: 'saved',
+  tellsThroughRowId: 'saved',
+  storyReplyId: 'not saved: the server writes it',
+  tellsThroughSequence: 'not saved: the server writes it',
+  rollRequests: 'saved',
+  actionOptions: 'saved',
+  narration_segments: 'saved',
+  scene_spec: 'saved',
+  previouslyOn: 'saved',
+  handouts: 'saved',
+  // Only a roll that the player made without a request, see `persistableContext`.
+  diceRoll: 'saved',
+  combatData: 'saved',
+};
+
 /**
  * The part of a message's context that is saved. One list for both save paths (the mutation and the
  * flush of queued messages), so a key cannot be in only one of them.
  */
-const persistableContext = (message: ChatMessage): Record<string, unknown> => {
+export const persistableContext = (message: ChatMessage): Record<string, unknown> => {
   const narrationSegments = persistableNarrationSegments(message);
   const rollRequests = message.rollRequests ?? message.context?.rollRequests;
   const rolls = Array.isArray(rollRequests) ? { rollRequests } : {};
@@ -113,6 +152,11 @@ const persistableContext = (message: ChatMessage): Record<string, unknown> => {
     // #570: the Combat Summary card; without it the summary vanishes on the next read.
     ...(context.combatData ? { combatData: context.combatData } : {}),
     ...persistableStoryTrackers(context),
+    // The answer to a roll request stays without its dice: the server's card shows the verdict, and
+    // a retried answer goes to the DM as before (#2356).
+    ...(context.diceRoll && !context.diceRoll.requestType && !context.rollRequestId
+      ? { diceRoll: context.diceRoll }
+      : {}),
   };
 };
 
@@ -131,6 +175,8 @@ export const useMessageQueue = (sessionId: string | null) => {
   const clearFailedSend = useCallback((message: ChatMessage): void => {
     setFailedSends((prev) => prev.filter((failed) => failed !== message));
   }, []);
+  /** The player's words of the last failed save. Retry sends them again under the same id (#2356). */
+  const unsavedWords = useRef<{ sessionId: string; id: string; text: string } | null>(null);
   const { toast } = useToast();
   const queryClient = useQueryClient();
 
@@ -209,6 +255,16 @@ export const useMessageQueue = (sessionId: string | null) => {
   const messageMutation = useMutation({
     onMutate: async (newMessage: ChatMessage) => {
       if (!sessionId) return;
+
+      if (isPlayersWords(newMessage)) {
+        const unsaved = unsavedWords.current;
+        if (unsaved?.sessionId === sessionId && unsaved.text === newMessage.text) {
+          // On the caller's own object: the story of the turn names this row by its id (#2234).
+          newMessage.id = unsaved.id;
+          setFailedSends((prev) => prev.filter((failed) => failed.id !== unsaved.id));
+        }
+        newMessage.id ??= uuidv4();
+      }
 
       // Cancel any outgoing refetches (so they don't overwrite our optimistic update)
       await queryClient.cancelQueries({ queryKey: ['messages', sessionId] });
@@ -319,6 +375,7 @@ export const useMessageQueue = (sessionId: string | null) => {
               );
           }
 
+          if (isPlayersWords(message)) unsavedWords.current = null;
           setQueueStatus('idle');
           return persistedMessage;
         } catch (error) {
@@ -333,7 +390,11 @@ export const useMessageQueue = (sessionId: string | null) => {
             // instead of retrying the same persistence request again from this queue. A request
             // the server refused (4xx) will be refused again, so it is not queued either. Anything
             // queued keeps the id it was tried with, so a later flush cannot duplicate the row.
-            if (!networkError && !refused) {
+            // The player's own words wait for Retry, not in this queue: with both they stood in the
+            // story twice (#2356).
+            if (isPlayersWords(message)) {
+              unsavedWords.current = { sessionId, id: messageId, text: message.text };
+            } else if (!networkError && !refused) {
               setMessageQueue((prev) => [...prev, { ...message, id: messageId, timestamp: now }]);
             }
             throw error;
@@ -388,7 +449,9 @@ export const useMessageQueue = (sessionId: string | null) => {
           ? 'Your turn is still in the composer so you can resend it.'
           : isClientRefusal(error)
             ? 'The server refused to save this message.'
-            : 'Message will be retried automatically',
+            : isPlayersWords(variables)
+              ? 'Your message was not saved. You can send it again.'
+              : 'Message will be retried automatically',
         variant: 'destructive',
       });
     },

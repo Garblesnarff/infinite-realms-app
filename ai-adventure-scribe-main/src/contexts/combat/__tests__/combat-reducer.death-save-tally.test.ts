@@ -38,6 +38,26 @@ describe('combat reducer: death-save tally (#906)', () => {
     });
   });
 
+  it.each([
+    ['a hit that the board knows already is not taken back', [0, 1], [0, 2], [0, 2]],
+    ['a save that the board does not know yet counts', [1, 2], [0, 2], [1, 2]],
+    ['a hero who is up again has no count', [0, 0], [1, 2], [0, 0]],
+  ])('%s (#2402)', (_name, answer, board, shown) => {
+    const tallyOf = ([successes, failures]: number[]) => ({ successes, failures });
+    const onBoard = {
+      ...encounter,
+      participants: [{ id: 'scholar', deathSaves: tallyOf(board) }],
+    } as unknown as CombatEncounter;
+    const state = combatReducer(
+      combatReducer(initialCombatState as CombatState, {
+        type: 'SET_ENCOUNTER',
+        encounter: onBoard,
+      }),
+      { type: 'RECORD_DEATH_SAVE_TALLY', participantId: 'scholar', tally: tallyOf(answer) },
+    );
+    expect(state.deathSaveTallies).toEqual({ scholar: tallyOf(shown) });
+  });
+
   it('SET_ENCOUNTER clears the recorded tally, so a fresh server read wins', () => {
     const recorded = combatReducer(initialCombatState as CombatState, {
       type: 'RECORD_DEATH_SAVE_TALLY',

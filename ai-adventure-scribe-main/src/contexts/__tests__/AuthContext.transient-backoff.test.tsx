@@ -338,9 +338,13 @@ describe('AuthContext transient refresh backoff (#33)', () => {
   it('clears the notice when another tab stores a fresh token', async () => {
     const expiringToken = await signInUntilPaused();
     const fresh = tokenWithExpiry(3_600);
+    const freshPair = JSON.stringify({ access_token: fresh, refresh_token: 'other-tab-refresh' });
+    // The browser shows the new values before it sends the event.
+    window.localStorage.setItem('workos_access_token', fresh);
+    window.localStorage.setItem(SESSION_STORAGE_KEY, freshPair);
     dispatchStorage(
       SESSION_STORAGE_KEY,
-      JSON.stringify({ access_token: fresh, refresh_token: 'other-tab-refresh' }),
+      freshPair,
       JSON.stringify({ access_token: expiringToken, refresh_token: 'old-refresh' }),
     );
     await flush();

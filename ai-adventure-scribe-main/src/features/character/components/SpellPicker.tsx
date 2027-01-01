@@ -5,6 +5,7 @@ import { spellLine } from '../../../../shared/spell-lines';
 
 import type { SpellOffer } from '../../../../shared/level-up-choices';
 
+import { FightMark, FightMarkLine } from '@/components/spells/FightMark';
 import { Input } from '@/components/ui/input';
 import { getSpellById } from '@/utils/spell-lookup';
 
@@ -25,7 +26,9 @@ const facts = (name: string): string => {
 /** Name, one line and the facts of a spell: what a player reads to choose it. */
 export const SpellSummary: React.FC<{ name: string }> = ({ name }) => (
   <span className="min-w-0">
-    <span className="block text-sm font-semibold text-foreground">{name}</span>
+    <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-foreground">
+      <span>{name}</span> <FightMark spell={getSpellById(name, false)} />
+    </span>
     <span className="block text-sm text-foreground/90">
       {spellLine(name, getSpellById(name, false)?.description)}
     </span>
@@ -138,6 +141,7 @@ export const SpellPicker: React.FC<
         value={search}
         onChange={(event) => setSearch(event.target.value)}
       />
+      {found.length > 0 && <FightMarkLine className="mt-2 text-sm" />}
       {found.length === 0 && (
         <p className="mt-2 text-sm text-muted-foreground">No {noun} has that name.</p>
       )}

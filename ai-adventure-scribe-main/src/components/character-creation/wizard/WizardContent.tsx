@@ -3,9 +3,16 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 
 import { wizardSteps } from './constants';
 import { saveCharacterAndNavigate } from './save-character-and-navigate';
+import { WizardNeedsProvider } from './step-needs';
 import { useWizardDraft } from './use-wizard-draft';
 import { hasWizardDraftData, withRaceOfToday, type WizardDraft } from './wizard-draft';
-import { validateStep, validateCharacterForSave } from './wizard-validators';
+import {
+  pointsLeftToSpend,
+  stepGap,
+  validateStep,
+  validateCharacterForSave,
+} from './wizard-validators';
+import { firstLevelSubclassRefusal } from '../../../../shared/class-feature-choices';
 import CharacterPreview from '../shared/CharacterPreview';
 import ProgressIndicator from '../shared/ProgressIndicator';
 import StepNavigation from '../shared/StepNavigation';
@@ -25,10 +32,12 @@ import { Card } from '@/components/ui/card';
 import { useAuth } from '@/contexts/AuthContext';
 import { initialState as initialCharacterState } from '@/contexts/character/character-reducer';
 import { useCharacter } from '@/contexts/CharacterContext';
+import { authLoginUrl } from '@/features/auth/components/auth-login-url';
 import { useAutoScroll } from '@/hooks/use-auto-scroll';
 import { useCharacterSave } from '@/hooks/use-character-save';
 import { useToast } from '@/hooks/use-toast';
 import logger from '@/lib/logger';
+import { getTokenUserId, loadCachedSession, persistSession } from '@/services/auth/TokenService';
 import { storedHeroText } from '@/utils/character/new-hero-inputs';
 
 /** URL param carrying the wizard step, so browser Back/Forward moves one step. */
@@ -63,6 +72,20 @@ const WizardContent: React.FC = () => {
   const [pendingNavigation, setPendingNavigation] = React.useState<string | null>(null);
   // #1344: the server refused a custom hero on a free plan; show the Legend gate.
   const [legendRequired, setLegendRequired] = React.useState(false);
+  // #2313: another person signed in while the wizard was open, and the player stayed on the page.
+  const [otherAccount, setOtherAccount] = React.useState(false);
+
+  // #2373: the step where Continue found a gap, and how often it was pressed there.
+  const [gap, setGap] = React.useState<{ label: string; press: number } | null>(null);
+  const shownFor = React.useRef(0);
+  const goingToGap = React.useRef(false);
+
+  const [pointsDialogOpen, setPointsDialogOpen] = React.useState(false);
+  const pointsLeft = pointsLeftToSpend(state.character);
+
+  // #2373: a step keeps the picks it read when it opened. When another hero comes in (a draft that is
+  // resumed, or thrown away), the open step reads again; if not, it saves the old picks over him.
+  const [heroCount, setHeroCount] = React.useState(0);
 
   const isWizardPath = React.useCallback((pathname: string) => {
     return pathname === '/wizard' || /\/characters\/(?:create|new)$/.test(pathname);
@@ -120,16 +143,33 @@ const WizardContent: React.FC = () => {
     onRestore: (draft: WizardDraft) => {
       const hero = withRaceOfToday(draft.character);
       dispatch({ type: 'SET_CHARACTER', payload: hero });
+      setHeroCount((count) => count + 1);
       // #210 QA-026: restore the background-image opt-out too — a resumed
       // draft must not silently switch image generation back on.
       dispatch({
         type: 'SET_GENERATE_BACKGROUND_IMAGE',
         payload: draft.generateBackgroundImage ?? true,
       });
+      const steps = wizardSteps.filter((step) => !step.skipCondition?.(hero));
+      // #2413: a draft past the class step can hold a subclass that the server refuses. The step
+      // takes the one the game has.
+      const featuresStep = steps.findIndex((step) => step.label === 'Class Features');
+      const oldSubclass = firstLevelSubclassRefusal(
+        hero.class?.name,
+        undefined,
+        hero.classFeatures,
+      );
+      if (oldSubclass && featuresStep >= 0 && draft.step > featuresStep) {
+        toast({
+          title: 'Your class feature changed',
+          description: validateStep('Class Features', hero).message,
+          variant: 'default',
+        });
+        goToStep(featuresStep, { replace: true });
+        return;
+      }
       // #2327: the race of an old draft can now give one more pick, after the player passed the step.
-      const picksStep = wizardSteps
-        .filter((step) => !step.skipCondition?.(hero))
-        .findIndex((step) => step.label === 'Proficiencies & Languages');
+      const picksStep = steps.findIndex((step) => step.label === 'Proficiencies & Languages');
       const picks = validateStep('Proficiencies & Languages', hero);
       const goBack = picksStep >= 0 && draft.step > picksStep && !picks.isValid;
       if (goBack) {
@@ -149,6 +189,7 @@ const WizardContent: React.FC = () => {
     // Reset the form too: otherwise the stale character stays on screen and
     // the next edit would resurrect the "discarded" draft via autosave.
     dispatch({ type: 'SET_CHARACTER', payload: { ...initialCharacterState.character } });
+    setHeroCount((count) => count + 1);
     // #210 QA-026: a discarded draft starts over with image generation on.
     dispatch({ type: 'SET_GENERATE_BACKGROUND_IMAGE', payload: true });
     goToStep(0, { replace: true });
@@ -182,13 +223,13 @@ const WizardContent: React.FC = () => {
 
   // Warn before the tab is closed or refreshed while the draft has data.
   React.useEffect(() => {
-    if (!hasWizardDraftData(state.character) || isSaving) return;
+    if (!hasWizardDraftData(state.character) || isSaving || otherAccount) return;
     const handler = (e: BeforeUnloadEvent) => {
       e.preventDefault();
     };
     window.addEventListener('beforeunload', handler);
     return () => window.removeEventListener('beforeunload', handler);
-  }, [state.character, isSaving]);
+  }, [state.character, isSaving, otherAccount]);
 
   // React Router's BrowserRouter does not expose a navigation blocker. Capture
   // in-app links while the wizard has data so the draft is not silently lost.
@@ -220,8 +261,12 @@ const WizardContent: React.FC = () => {
     return () => document.removeEventListener('click', handleLinkClick, true);
   }, [isSaving, isWizardPath, state.character]);
 
-  // Scroll to top whenever the step changes
+  // Scroll to top whenever the step changes, but not away from a gap that the player was sent to
   React.useEffect(() => {
+    if (goingToGap.current) {
+      goingToGap.current = false;
+      return;
+    }
     scrollToTop();
   }, [currentStep, scrollToTop]);
 
@@ -264,11 +309,19 @@ const WizardContent: React.FC = () => {
         logger.debug('Step validation result:', validation);
 
         if (!validation.isValid) {
+          const label = filteredSteps[currentStep]?.label ?? '';
+          setGap((last) => ({ label, press: (last?.press ?? 0) + 1 }));
           toast({
             title: 'Please Complete This Step',
             description: validation.message,
             variant: 'destructive',
           });
+          return;
+        }
+
+        // #2373: unspent points are allowed, but not without a word.
+        if (filteredSteps[currentStep]?.label === 'Ability Scores' && pointsLeft > 0) {
+          setPointsDialogOpen(true);
           return;
         }
 
@@ -312,6 +365,14 @@ const WizardContent: React.FC = () => {
           return;
         }
 
+        // #2313: requests go out as the person who is signed in now. A hero that was made on the old
+        // person's page is not saved to the new one's account.
+        const signedIn = getTokenUserId(loadCachedSession()?.access_token ?? '');
+        if (user && signedIn && signedIn !== user.id) {
+          setOtherAccount(true);
+          return;
+        }
+
         // #2327: an old draft or the browser's Forward can pass the spell steps. A hero saved
         // without his spells is hard to repair, so the player goes back to the step.
         for (const label of ['Spells', 'Advanced Spellcasting']) {
@@ -323,6 +384,8 @@ const WizardContent: React.FC = () => {
               description: validation.message,
               variant: 'destructive',
             });
+            setGap((last) => ({ label, press: (last?.press ?? 0) + 1 }));
+            goingToGap.current = true;
             goToStep(step);
             return;
           }
@@ -423,6 +486,12 @@ const WizardContent: React.FC = () => {
 
   // Get the component for the current step
   const CurrentStepComponent = filteredSteps[currentStep]?.component;
+  // Read again at each change: the line goes away, or names the next gap, as the player chooses.
+  const missing =
+    gap && state.character && gap.label === filteredSteps[currentStep]?.label
+      ? stepGap(gap.label, state.character)
+      : null;
+  const needs = gap && missing ? { ...missing, press: gap.press, shownFor } : null;
 
   // Handle case where no steps are available
   if (!CurrentStepComponent) {
@@ -448,7 +517,8 @@ const WizardContent: React.FC = () => {
         <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
           {/* Main Character Creation Area */}
           <div className="xl:col-span-2">
-            <Card className="p-6 glass-strong rounded-2xl hover-lift shadow-xl border-2 border-white/20">
+            {/* A tap leaves the hover on. A card that grows moves the Continue row away (#2337). */}
+            <Card className="p-6 glass-strong rounded-2xl hover-lift shadow-xl border-2 border-white/20 max-sm:hover:!transform-none">
               <h1 className="text-3xl font-bold text-center mb-8 bg-gradient-to-r from-infinite-purple via-infinite-gold to-infinite-teal bg-clip-text text-transparent">
                 Create Your Character
               </h1>
@@ -463,7 +533,9 @@ const WizardContent: React.FC = () => {
                   key={currentStep}
                   className="animate-in fade-in slide-in-from-right-4 duration-500"
                 >
-                  <CurrentStepComponent />
+                  <WizardNeedsProvider value={needs}>
+                    <CurrentStepComponent key={heroCount} />
+                  </WizardNeedsProvider>
                 </div>
               </div>
               <StepNavigation
@@ -505,6 +577,45 @@ const WizardContent: React.FC = () => {
         </AlertDialogContent>
       </AlertDialog>
 
+      <AlertDialog open={otherAccount} onOpenChange={setOtherAccount}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Another account is signed in now</AlertDialogTitle>
+            <AlertDialogDescription>
+              This hero was made with {user?.email || 'your first account'} and is not saved yet.
+              The draft is kept in this browser for that account. Sign in with it again to save the
+              hero.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            {/* The dialog stays until the page is left, so the browser does not ask once more. */}
+            <AlertDialogCancel
+              onClick={(event) => {
+                event.preventDefault();
+                window.location.assign('/app');
+              }}
+            >
+              Go on with the other account
+            </AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(event) => {
+                event.preventDefault();
+                // Without this the callback page can load the other account over the new sign-in.
+                persistSession(null);
+                window.location.assign(
+                  authLoginUrl(
+                    import.meta.env?.VITE_API_URL || '',
+                    `${window.location.pathname}${window.location.search}`,
+                  ),
+                );
+              }}
+            >
+              Sign in again
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {/* Cancel confirm dialog (#208) */}
       <AlertDialog open={cancelDialogOpen} onOpenChange={setCancelDialogOpen}>
         <AlertDialogContent>
@@ -537,6 +648,25 @@ const WizardContent: React.FC = () => {
           <AlertDialogFooter>
             <AlertDialogCancel>Keep editing</AlertDialogCancel>
             <AlertDialogAction onClick={confirmLeave}>Leave page</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={pointsDialogOpen} onOpenChange={setPointsDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              You have {pointsLeft} {pointsLeft === 1 ? 'point' : 'points'} left to spend
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              Spend them to raise your ability scores, or go on without them.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel onClick={() => goToStep(currentStep + 1)}>
+              Go on without them
+            </AlertDialogCancel>
+            <AlertDialogAction>Spend them</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

@@ -5,6 +5,7 @@ import { isMilestoneCampaign } from '../../../../../../shared/leveling-mode';
 
 import type { CharacterSheetVM, InventoryItemVM, SpellVM } from './types';
 
+import { FightMark, FightMarkLine } from '@/components/spells/FightMark';
 import { Button } from '@/components/ui/button';
 import {
   IRBar,
@@ -22,6 +23,7 @@ import { ResourceSection } from '@/features/character/components/sheet/sections/
 import { INSPIRATION_HELP } from '@/features/game-session/components/game/InspirationCoin';
 import { MISSING_ARMOR_CLASS_LABEL } from '@/utils/character/character-sheet-armor-class';
 import { formatCharacterSheetHitPoints } from '@/utils/character/character-sheet-hit-points';
+import { fightRuleNote } from '@/utils/character/fight-rule-notes';
 import { CompanionPartyStrip } from '@/webmcp/CompanionPartyStrip';
 
 const SheetHeader: React.FC<{ c: CharacterSheetVM; isInCombat: boolean }> = ({ c, isInCombat }) => {
@@ -126,7 +128,10 @@ const SpellEntry: React.FC<{
   <div className="rounded border border-white/5 bg-white/[0.02] p-2">
     <div className="flex items-start gap-2">
       <div className="min-w-0 flex-1">
-        <p className="truncate ir-text-min font-medium text-foreground/90">{spell.name}</p>
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <p className="truncate ir-text-min font-medium text-foreground/90">{spell.name}</p>
+          <FightMark spell={spell} />
+        </div>
         <p className="ir-text-min text-muted-foreground">
           {spellLevelLabel(spell.level)}
           {spell.school ? ` · ${spell.school}` : ''}
@@ -286,6 +291,9 @@ const SpellsSection: React.FC<{
       {isInCombat && c.spellcasting && onCastSpell && (
         <p className="text-xs text-muted-foreground">To cast, use Cast in the action bar.</p>
       )}
+      {c.spells.cantrips.length + c.spells.known.length > 0 && (
+        <FightMarkLine className="ir-text-min" />
+      )}
       <SpellGroup
         title="Cantrips"
         spells={c.spells.cantrips}
@@ -409,9 +417,12 @@ export const RightSheet: React.FC<{
         <IRPanelHeader title="Features" />
         <div className="space-y-1.5 p-2.5">
           {c.features.map((name, index) => (
-            <p key={`${name}-${index}`} className="ir-text-min text-foreground/90">
-              {name}
-            </p>
+            <div key={`${name}-${index}`}>
+              <p className="ir-text-min text-foreground/90">{name}</p>
+              {fightRuleNote(name) && (
+                <p className="ir-text-min text-muted-foreground">{fightRuleNote(name)}</p>
+              )}
+            </div>
           ))}
         </div>
       </IRPanel>

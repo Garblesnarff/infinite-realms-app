@@ -38,7 +38,7 @@ const { createDeclaredAttackRoutes } = await import('../entry.js');
 
 let authenticated = true;
 let liveEncounter: unknown;
-let roster: Array<{ name: string; source?: 'ledger' | 'map' | 'campaign' }> = [];
+let roster: Array<{ name: string; source?: 'ledger' | 'map' | 'campaign'; kind?: true }> = [];
 let deadNames: string[] = [];
 const defaultRoster = [{ name: 'Valerius' }, { name: 'Professor Darkwater' }];
 const rosterCalls: Array<{ sessionId: string; userId: string }> = [];
@@ -122,6 +122,42 @@ describe('POST /v1/combat/sessions/:sessionId/declared-attack', () => {
         pending: { declaredAttack: { actorName: 'Dutch Pellam' } },
       });
     });
+  });
+
+  // #2383: one word shared with a name ("glass") opened a fight with another person.
+  it.each([
+    ['I attack the Glass Prowler with my longbow!', 'Glass Prowler', 'The wind blows.'],
+    ['I attack the prowler', 'Glass Prowler', 'A Glass Prowler crouches ahead.'],
+    ['I attack the prowler', null, 'The wind blows.'],
+    ['I throw my dagger at the glass priest', 'The Glass Prophet', 'The wind blows.'],
+  ])('%s -> %s', async (playerInput, actorName, recentNarration) => {
+    roster = [
+      { name: 'The Glass Prophet', source: 'campaign' },
+      { name: 'Glass Prowler', source: 'campaign', kind: true },
+    ];
+    const response = await post({ ...declaredAttackCheckBody, playerInput, recentNarration });
+    const { pending } = (await response.json()) as {
+      pending: { declaredAttack: { actorName: string } } | null;
+    };
+    expect(pending?.declaredAttack.actorName ?? null).toBe(actorName);
+  });
+
+  // #2396: the friend on the bank was offered before the DM was asked who the ape is.
+  it.each([
+    ['A glass-skinned ape drops from the branch.', null],
+    ['A Glass-Hide Ape drops from the branch.', 'Glass-Hide Ape'],
+    ['The Young Ape on the Bank waves at you.', 'The Young Ape on the Bank'],
+  ])('I attack the ape, after "%s" -> %s', async (recentNarration, actorName) => {
+    roster = [
+      { name: 'The Young Ape on the Bank', source: 'campaign' },
+      { name: 'Glass-Hide Ape', source: 'campaign', kind: true },
+    ];
+    const playerInput = 'I attack the ape with my greataxe!';
+    const response = await post({ ...declaredAttackCheckBody, playerInput, recentNarration });
+    const body = (await response.json()) as {
+      pending: { declaredAttack: { actorName: string } } | null;
+    };
+    expect(body.pending?.declaredAttack.actorName ?? null).toBe(actorName);
   });
 
   // #39: the popup must not open for an idiom; the DM is called as for any other line.

@@ -2,6 +2,7 @@
 import ROT from 'rot-js';
 
 import { nextEntitySlug } from './identity';
+import { isDeadCreature } from './living';
 
 import type {
   AoEParams,
@@ -101,10 +102,16 @@ export function checkLineOfSight(map: TacticalMap, fromId: string, toId: string)
   if (!from || !to) return false;
   return entityFootprint(from).some((a) => entityFootprint(to).some((b) => clearLine(map, a, b)));
 }
-/** Creatures never block sight; any creature, even gargantuan, grants cover 1 only. */
+/**
+ * Creatures never block sight; any creature, even gargantuan, grants cover 1 only. A dead one
+ * gives no cover and holds no square (#2253).
+ */
 function entityAt(map: TacticalMap, p: Point, except: Set<string>): boolean {
   return map.entities.some(
-    (e) => !except.has(e.id) && entityFootprint(e).some((c) => c.x === p.x && c.y === p.y),
+    (e) =>
+      !except.has(e.id) &&
+      !isDeadCreature(e) &&
+      entityFootprint(e).some((c) => c.x === p.x && c.y === p.y),
   );
 }
 export function getCover(map: TacticalMap, fromId: string, toId: string): 0 | 1 | 2 | 3 {
@@ -209,7 +216,7 @@ export function getAoETargets(
   const source = params.sourceEntityId ? getEntity(map, params.sourceEntityId) : undefined;
   const cells = new Set(getAoECells(map, shape, origin, params).map(key));
   return map.entities
-    .filter((e) => entityFootprint(e).some((c) => cells.has(key(c))))
+    .filter((e) => !isDeadCreature(e) && entityFootprint(e).some((c) => cells.has(key(c))))
     .map((e) => ({ id: e.id, friendly: !!source && e.type === source.type }));
 }
 
@@ -272,8 +279,7 @@ export function findPath(
   ty: number,
 ): PathResult | null {
   const entity = getEntity(map, entityId);
-  if (!entity || !canOccupy(map, entity, tx, ty) || !canOccupy(map, entity, entity.x, entity.y))
-    return null;
+  if (!entity || !canOccupy(map, entity, tx, ty)) return null;
   const start = { x: entity.x, y: entity.y },
     goal = { x: tx, y: ty };
   const open = [start];
@@ -282,7 +288,11 @@ export function findPath(
   // ROT establishes topology-8 reachability. The weighted pass below is needed because
   // ROT's A* has no terrain-cost hook, while difficult cells cost two five-foot steps.
   const reachable: Point[] = [];
-  new ROT.Path.AStar(goal.x, goal.y, (x, y) => canOccupy(map, entity, x, y), {
+  // The mover's own square always counts as free: a body that comes back to life under a creature
+  // must not hold both of them there (#2253).
+  const passable = (x: number, y: number) =>
+    (x === start.x && y === start.y) || canOccupy(map, entity, x, y);
+  new ROT.Path.AStar(goal.x, goal.y, passable, {
     topology: 8,
   }).compute(start.x, start.y, (x, y) => reachable.push({ x, y }));
   if (!reachable.some((p) => p.x === goal.x && p.y === goal.y)) return null;

@@ -311,7 +311,7 @@ describeWithDb('fix #2676: media calls and quota today (real routes, real ai_usa
     expect(await chargedUnits(user, 'image')).toBe(1);
   });
 
-  test('fix #2676: an empty image from the provider is a 502 and writes no usage row', async () => {
+  test('fix #2676: an empty image from the provider is a 502 and costs nothing', async () => {
     const user = userFor('free');
     providerMode = 'emptyImage';
 
@@ -319,9 +319,10 @@ describeWithDb('fix #2676: media calls and quota today (real routes, real ai_usa
     expect(empty.status).toBe(502);
     expect(providerCalls).toEqual(['openrouter']);
     expect(await chargedUnits(user, 'image')).toBe(0);
-    expect(await usageRowCount(user)).toBe(0);
+    // The unit was taken before the call and given back: two rows, zero units.
+    expect(await usageRowCount(user)).toBe(2);
 
-    // Nothing was charged, so the allowance is still there for a real image.
+    // The allowance is still there for a real image.
     providerMode = 'ok';
     expect((await postImage(user)).status).toBe(200);
     expect(await chargedUnits(user, 'image')).toBe(1);
@@ -336,7 +337,10 @@ describeWithDb('fix #2676: media calls and quota today (real routes, real ai_usa
     expect(await chargedUnits(user, 'image')).toBe(1);
 
     // At the limit the call is refused before any provider call.
-    expect((await postImage(user)).status).toBe(402);
+    const refused = await postImage(user);
+    expect(refused.status).toBe(402);
+    // The page says to a Free player what Legend has (#2393).
+    expect(await refused.json()).toMatchObject({ plan: 'free', counted: false });
     expect(providerCalls).toHaveLength(1);
   });
 

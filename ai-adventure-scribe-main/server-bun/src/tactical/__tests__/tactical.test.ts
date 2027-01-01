@@ -521,4 +521,40 @@ describe('serialization and generator', () => {
           expect(result.entitiesValid).toBe(true);
         }
   });
+
+  // #2396: the first "I attack" of The Twelve Bells was refused, "you have no line of sight": the one
+  // tree of the board stood on the line.
+  it('no lone tree, pillar or piece of a wall hides a foe from the hero at the start', () => {
+    const creature = (id: string, type: 'pc' | 'monster', size: EntitySize) => ({
+      ...{ id, type, size, x: 0, y: 0, speedFeet: 30, movementRemaining: 30 },
+    });
+    const sizes = ['medium', 'large', 'huge'] as const;
+    for (const environment of [
+      ...(['dungeon_room', 'tavern', 'forest_clearing', 'road', 'ruins', 'ship_deck'] as const),
+      'open_field' as const,
+    ])
+      for (const size of ['small', 'medium', 'large'] as const)
+        for (const enemyPlacement of [undefined, 'ambush', 'guarding', 'formation'] as const)
+          for (const foes of [1, 2, 3])
+            for (const foeSize of sizes) {
+              const board = generateMap({
+                ...{ environment, size, enemyPlacement, seed: 3 },
+                pcEntities: [creature('pc', 'pc', 'medium')],
+                enemyEntities: Array.from({ length: foes }, (_, i) =>
+                  creature(`foe-${i}`, 'monster', i === 0 ? foeSize : 'medium'),
+                ),
+              });
+              const where = `${environment} ${size} ${enemyPlacement} ${foes} ${foeSize}`;
+              for (const foe of board.entities.filter((e) => e.type !== 'pc'))
+                expect(checkLineOfSight(board, 'pc', foe.id), `${where} ${foe.id}`).toBe(true);
+              const result = validateGeneratedMap(board);
+              expect([where, result.connected, result.entitiesValid]).toEqual([where, true, true]);
+            }
+  });
+
+  it('the tree moves aside and stays on the board', () => {
+    const board = generateMap({ environment: 'road', size: 'medium', seed: 3 });
+    const trees = board.cells.flat().filter((cell) => cell.decoration === 'tree');
+    expect(trees).toHaveLength(2);
+  });
 });

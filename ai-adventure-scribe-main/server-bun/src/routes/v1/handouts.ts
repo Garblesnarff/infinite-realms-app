@@ -252,8 +252,8 @@ export function createHandoutRoutes({
             async (refusal) => {
               // #841: the correction is a paid model call. It runs only when
               // the refused action came from a DM reply this session owns
-              // and the caller's llm_system quota is not exhausted; the
-              // charge lands after a usable correction (#196). A denied gate
+              // and the caller's llm_system quota is not exhausted; it is
+              // counted before the call, once for each reply. A denied gate
               // degrades the refusal with no provider call, like a failed
               // correction does today.
               const corrective = await prepareCorrectiveCall({
@@ -269,8 +269,7 @@ export function createHandoutRoutes({
               const prompt = `You are correcting one rejected handout delivery. Return a complete DM structured response with exactly one legal replacement in handout_actions and all other action arrays empty. Do not write prose. Authored keys must be one of the listed keys; use improvised only with key=null and a non-empty body.\n\n<rejection>${JSON.stringify(refusal)}</rejection>`;
               // The provider may fail (timeout, network): that is a refused
               // correction, not a 500 — earlier actions in the batch are
-              // already persisted, and a charge only ever follows a usable
-              // correction (#196).
+              // already persisted.
               let response: Awaited<ReturnType<typeof LLMProviderService.generate>>;
               try {
                 response = await LLMProviderService.generate({
@@ -283,20 +282,18 @@ export function createHandoutRoutes({
                 return null;
               }
               if (response.error) return null;
+              await corrective.recordUsage({
+                provider: response.provider,
+                model: response.model,
+                inputTokens: response.usage?.inputTokens,
+                outputTokens: response.usage?.outputTokens,
+                cachedInputTokens: response.usage?.cachedInputTokens,
+                cacheWriteTokens: response.usage?.cacheWriteTokens,
+              });
               try {
                 const correction = parseDmResponse(JSON.parse(response.text));
                 if (!correction.success) return null;
-                const action = correction.data.handout_actions[0] ?? null;
-                if (!action) return null;
-                await corrective.recordUsage({
-                  provider: response.provider,
-                  model: response.model,
-                  inputTokens: response.usage?.inputTokens,
-                  outputTokens: response.usage?.outputTokens,
-                  cachedInputTokens: response.usage?.cachedInputTokens,
-                  cacheWriteTokens: response.usage?.cacheWriteTokens,
-                });
-                return action;
+                return correction.data.handout_actions[0] ?? null;
               } catch {
                 return null;
               }

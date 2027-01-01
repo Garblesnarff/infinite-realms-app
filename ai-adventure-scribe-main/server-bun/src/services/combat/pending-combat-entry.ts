@@ -88,7 +88,9 @@ function databaseReachable(): boolean {
 }
 
 /** Sorted creature names, including the declared target. Empty when nothing was named. */
-export function actorKeyOf(pending: CombatEntryPending): string {
+export function actorKeyOf(
+  pending: Pick<CombatEntryPending, 'combatants' | 'declaredAttack'>,
+): string {
   const names = new Set<string>();
   for (const combatant of pending.combatants) {
     const name = combatant.name.trim().toLocaleLowerCase();
@@ -294,6 +296,15 @@ export async function readDeclinedCombatEntryActorKeys(sessionId: string): Promi
   return (await readDeclined(sessionId)).actorKeys;
 }
 
+/**
+ * #2383: the actor keys of every "no" of this session, also of one that was lifted. The player has
+ * met these creatures, and the line that says how to attack them still stands in the story.
+ */
+export async function readEverDeclinedActorKeys(sessionId: string): Promise<string[]> {
+  const { actorKeys, declineIds } = await readDeclined(sessionId);
+  return [...new Set([...actorKeys, ...Object.keys(declineIds ?? {})])];
+}
+
 /** #2179: the id of this key's "no"; none for one recorded before the id existed. */
 export async function readCombatEntryDeclineId(
   sessionId: string,
@@ -347,6 +358,30 @@ async function postExpiredLine(
 }
 
 /**
+ * #2402: the DM's words that offered the fight get their row before the offer is answered: when the
+ * page asks for the offer, so a reload shows them, and when nobody took it in time. The page that
+ * holds the reply saves it under the same id, so there is one row. Returns the id of that row.
+ */
+export async function saveHeldWords(
+  sessionId: string,
+  userId: string,
+  heldReply: StoredCombatEntry['heldReply'],
+): Promise<string | null> {
+  if (!heldReply) return null;
+  try {
+    const { publishHeldReplyAtSeating } = await import('../dm/dm-reply-persistence.js');
+    const outcome = await publishHeldReplyAtSeating({ sessionId, userId, ...heldReply });
+    return outcome === 'persisted' ? heldReply.messageId : null;
+  } catch (error) {
+    logger.warn({ msg: 'COMBAT_ENTRY_WORDS_SAVE_FAILED', sessionId, error });
+    return null;
+  }
+}
+
+/** #2402: the stored proposal of any age. The card can stand longer than the proposal lives. */
+export const readCombatEntryOfAnyAge = readStored;
+
+/**
  * The unexpired proposal for this session, or null. An expired proposal is
  * cleared and, when the caller knows the owner, announced in chat.
  */
@@ -358,7 +393,10 @@ export async function readPendingCombatEntry(
   if (!stored) return null;
   if (!expired(stored)) return stored;
   await deleteStored(sessionId);
-  if (userId) await postExpiredLine(sessionId, userId, stored.proposedAt);
+  if (userId) {
+    await saveHeldWords(sessionId, userId, stored.heldReply);
+    await postExpiredLine(sessionId, userId, stored.proposedAt);
+  }
   return null;
 }
 

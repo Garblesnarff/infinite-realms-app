@@ -616,11 +616,14 @@ export function combatTurnFlagsPreservingState(incoming: SQL): SQL {
     keys.flatMap((key) => [sql`${key}::text`, storedObject(key)]),
     sql`, `,
   );
-  return sql`((${incoming}) - ARRAY[${sql.join(
+  // #2344: the outer brackets belong to the expression. `-` binds before `||`, so without them the
+  // next wrapper's `- 'combatEntryPending'` took the key from the right side only, and the client's
+  // old copy of a finished fight's offer came back.
+  return sql`(((${incoming}) - ARRAY[${sql.join(
     keys.map((key) => sql`${key}`),
     sql`, `,
   )}]::text[])
-    || jsonb_strip_nulls(jsonb_build_object(${stored}))`;
+    || jsonb_strip_nulls(jsonb_build_object(${stored})))`;
 }
 
 /** The level a character has in one class, read the way the rest of the engine reads it (multiclass aware). */

@@ -16,12 +16,11 @@
  *    key the DM did emit — such a call is still charged to the caller's own
  *    llm_system quota and rate-limited, so the remaining exposure is the
  *    caller's own budget.
- * 2. Quota — 'llm_system' (background-task quota, like memory extraction):
- *    the store must be reachable and the quota not exhausted.
- * 3. Charge — checkQuotaAndConsume after a usable correction (#196), plus
- *    recordProviderUsage, exactly as the images and tts routes do. The two
- *    calls are independent: if a racing call loses its charge, the provider
- *    row still records the real spend and the call is not double-charged.
+ * 2. Once — one correction for each DM reply and kind. A batch asks for one at most, so a second
+ *    request for the same reply is a repeat.
+ * 3. Charge — one 'llm_system' unit (background-task quota, like memory extraction), taken BEFORE
+ *    the call: a correction that cannot be used costs the same as one that can. No unit, or no
+ *    reachable store, no call. recordUsage then writes the provider row with the real spend.
  */
 
 import { dmTurnActions } from './dm-turn-action-registry.js';
@@ -33,7 +32,7 @@ export type CorrectiveCallKind = 'handout' | 'tactical_map';
 /** The AIUsageService surface a corrective call needs; mirrored from tts.ts. */
 export type CorrectiveUsageService = Pick<
   typeof AIUsageService,
-  'assertUsageStoreAvailable' | 'getQuotaStatus' | 'checkQuotaAndConsume' | 'recordProviderUsage'
+  'checkQuotaAndConsume' | 'recordProviderUsage'
 >;
 
 export interface PrepareCorrectiveCallParams {
@@ -57,13 +56,14 @@ export interface CorrectiveCallDenied {
   reason:
     | 'no_dm_reply'
     | 'handout_key_not_in_dm_reply'
+    | 'already_corrected'
     | 'quota_exceeded'
     | 'usage_store_unavailable';
 }
 
 export interface CorrectiveCallAllowed {
   ok: true;
-  /** Charge the call now that the model produced a usable correction. Never throws. */
+  /** Record what the provider reports for the call. Never throws. */
   recordUsage: (result: {
     provider?: string;
     model?: string;
@@ -103,21 +103,26 @@ export async function prepareCorrectiveCall(
     return { ok: false, reason: 'no_dm_reply' };
   }
 
-  // Quota check before the provider call, as the images and tts routes do.
+  if (entry.corrected.has(params.kind)) {
+    logger.info({ ...logBase, reason: 'already_corrected' });
+    return { ok: false, reason: 'already_corrected' };
+  }
+  entry.corrected.add(params.kind);
+
   try {
-    await usageService.assertUsageStoreAvailable();
+    const { allowed } = await usageService.checkQuotaAndConsume({
+      userId: params.userId,
+      plan,
+      type: 'llm_system',
+      units: 1,
+    });
+    if (!allowed) {
+      logger.info({ ...logBase, reason: 'quota_exceeded' });
+      return { ok: false, reason: 'quota_exceeded' };
+    }
   } catch {
     logger.warn({ ...logBase, reason: 'usage_store_unavailable' });
     return { ok: false, reason: 'usage_store_unavailable' };
-  }
-  const quota = await usageService.getQuotaStatus({
-    userId: params.userId,
-    plan,
-    type: 'llm_system',
-  });
-  if (quota.remaining < 1) {
-    logger.info({ ...logBase, reason: 'quota_exceeded' });
-    return { ok: false, reason: 'quota_exceeded' };
   }
 
   const recordUsage = async (result: {
@@ -128,29 +133,6 @@ export async function prepareCorrectiveCall(
     cachedInputTokens?: number;
     cacheWriteTokens?: number;
   }): Promise<void> => {
-    try {
-      // Charge only now that a usable correction exists (#196). A racing call
-      // at limit-1 can still pass the check above; its charge is then refused
-      // by the store — the correction was still produced, the provider row
-      // below still records the real spend, and nothing is double-charged.
-      await usageService.checkQuotaAndConsume({
-        userId: params.userId,
-        plan,
-        type: 'llm_system',
-        units: 1,
-      });
-    } catch (error) {
-      // The correction already exists: a failed charge must not turn the
-      // request into a 500. Log and move on, as the images/tts routes do for
-      // their recording step.
-      logger.warn({
-        msg: 'CORRECTIVE_CALL_USAGE_FAILED',
-        sessionId: params.sessionId,
-        kind: params.kind,
-        stage: 'charge',
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
     try {
       await usageService.recordProviderUsage({
         userId: params.userId,
@@ -169,7 +151,6 @@ export async function prepareCorrectiveCall(
         msg: 'CORRECTIVE_CALL_USAGE_FAILED',
         sessionId: params.sessionId,
         kind: params.kind,
-        stage: 'record',
         error: error instanceof Error ? error.message : String(error),
       });
     }

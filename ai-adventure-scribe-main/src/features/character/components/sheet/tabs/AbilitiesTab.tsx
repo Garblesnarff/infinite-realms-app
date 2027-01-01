@@ -1,6 +1,8 @@
 import { Zap, Target } from 'lucide-react';
 import React from 'react';
 
+import { racialTraitsOf } from '../../../../../../shared/racial-traits';
+
 import type { Character } from '@/types/character';
 
 import { Badge } from '@/components/ui/badge';
@@ -50,6 +52,7 @@ type AbilityName = keyof NonNullable<Character['abilityScores']>;
  */
 const AbilitiesTab: React.FC<AbilitiesTabProps> = ({ character, onUpdate: _onUpdate }) => {
   const proficiencyBonus = calculateProficiencyBonus(character.level!);
+  const { lucky } = racialTraitsOf(character.race?.name, character.subrace?.name);
 
   const getSkillModifier = (skill: SkillName): number => calculateSkillModifier(character, skill);
   const getSaveModifier = (ability: AbilityName): number =>
@@ -83,6 +86,7 @@ const AbilitiesTab: React.FC<AbilitiesTabProps> = ({ character, onUpdate: _onUpd
                 <div className="text-lg text-muted-foreground">{formatModifier(data.modifier)}</div>
               </div>
               <DiceRoller
+                lucky={lucky}
                 dice="1d20"
                 modifier={data.modifier}
                 label={ability.substring(0, 3).toUpperCase()}
@@ -118,6 +122,7 @@ const AbilitiesTab: React.FC<AbilitiesTabProps> = ({ character, onUpdate: _onUpd
                   </Badge>
                 </div>
                 <DiceRoller
+                  lucky={lucky}
                   dice="1d20"
                   modifier={modifier}
                   label={`${ability.substring(0, 3).toUpperCase()} Save`}
@@ -159,7 +164,7 @@ const AbilitiesTab: React.FC<AbilitiesTabProps> = ({ character, onUpdate: _onUpd
                     </Badge>
                   </div>
                   <div className="ml-2">
-                    <DiceRoller dice="1d20" modifier={modifier} label={skill} />
+                    <DiceRoller lucky={lucky} dice="1d20" modifier={modifier} label={skill} />
                   </div>
                 </div>
               );
