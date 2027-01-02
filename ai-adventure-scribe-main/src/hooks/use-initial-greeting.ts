@@ -8,9 +8,9 @@ import type { Memory } from '@/types/memory';
 import type { RollRequest } from '@/types/roll-request';
 
 import { openingFailureReason, setOpeningFailure } from '@/hooks/opening-failure';
-import { fetchWithAuth } from '@/infrastructure/api/rest-client';
 import logger from '@/lib/logger';
 import { AIService } from '@/services/ai-service';
+import { fetchContinuedStory } from '@/services/narrative/continued-story';
 import { fetchSessionTrackers } from '@/services/session-trackers';
 import { userDataApi } from '@/services/user-data-api';
 import { ensureActionOptions } from '@/utils/ensure-action-options';
@@ -24,6 +24,7 @@ interface InitialGreetingProps {
     turn_count?: number;
     starter_campaign_id?: string | null;
     session_number?: number | null;
+    current_scene_description?: string | null;
   } | null;
   characterId: string | null;
   campaignId: string | null;
@@ -229,28 +230,11 @@ export const useInitialGreeting = ({
 
       logger.info('[Initial Greeting] Generated prompt for AI service');
 
-      // Fetch "Previously On" recap for continuation sessions (session_number > 1)
-      let previouslyOnText: string | null = null;
-      if (
-        sessionData?.session_number &&
-        sessionData.session_number > 1 &&
-        campaignId &&
-        sessionId
-      ) {
-        try {
-          const res = await fetchWithAuth(
-            `/api/trpc/chronicles.getPreviouslyOn?input=${encodeURIComponent(
-              JSON.stringify({ newSessionId: sessionId, campaignId }),
-            )}`,
-          );
-          if (res.ok) {
-            const json = await res.json();
-            previouslyOnText = json?.result?.data?.previouslyOn ?? null;
-          }
-        } catch {
-          // Non-blocking — failure just means no recap shown
-        }
-      }
+      // #2336: a later session goes on from the end of the last one, with its recap when it has one.
+      const { story: continuedStory, recap: previouslyOnText } =
+        (sessionData?.session_number ?? 1) > 1
+          ? await fetchContinuedStory(sessionId!, sessionData?.current_scene_description)
+          : { story: null, recap: null };
 
       // Generate AI response using AIService
       const openingResponse = (await AIService.generateOpeningMessage({
@@ -265,6 +249,7 @@ export const useInitialGreeting = ({
           // Thread the recap into the opening-generation prompt so the DM opens with
           // continuity instead of only seeing it as a display message afterward.
           previousSessionRecap: previouslyOnText ?? undefined,
+          ...(continuedStory ? { continuedStory } : {}),
         },
       })) as AIResponse | string;
       const openingText =

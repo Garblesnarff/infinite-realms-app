@@ -29,13 +29,14 @@ export class ContextBuilder {
     let contextPrompt = ContextBuilderPrompts.buildPersonaSection();
     // #2450: pass loreSection only when pre-rendered; the legacy 2-arg call
     // shape must be preserved for existing callers/tests.
-    contextPrompt += params.loreSection !== undefined
-      ? await ContextBuilderPrompts.buildGameContextSection(
-          context,
-          relevantMemories,
-          params.loreSection,
-        )
-      : await ContextBuilderPrompts.buildGameContextSection(context, relevantMemories);
+    contextPrompt +=
+      params.loreSection !== undefined
+        ? await ContextBuilderPrompts.buildGameContextSection(
+            context,
+            relevantMemories,
+            params.loreSection,
+          )
+        : await ContextBuilderPrompts.buildGameContextSection(context, relevantMemories);
 
     if (isFirstMessage) {
       if (context.previousSessionRecap) {
@@ -43,7 +44,7 @@ export class ContextBuilder {
           context.previousSessionRecap,
         );
       }
-      contextPrompt += ContextBuilderPrompts.buildOpeningSceneSection();
+      contextPrompt += ContextBuilderPrompts.buildOpeningSceneSection(context.continuedStory);
       contextPrompt += ContextBuilderPrompts.buildOpeningResponseStructureSection();
       contextPrompt += ContextBuilderPrompts.buildOpeningFinalRemindersSection();
       return contextPrompt;

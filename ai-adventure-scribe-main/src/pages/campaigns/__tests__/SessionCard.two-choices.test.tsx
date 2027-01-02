@@ -34,7 +34,7 @@ describe('SessionCard: Start new session and Resume session (#1669)', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Start new session' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Continue campaign' }));
     expect(onContinue).toHaveBeenCalledTimes(1);
     expect(onResume).not.toHaveBeenCalled();
 
@@ -44,12 +44,12 @@ describe('SessionCard: Start new session and Resume session (#1669)', () => {
     expect(onContinue).toHaveBeenCalledTimes(1);
   });
 
-  it('shows only the single Start new session button when the session cannot be resumed', () => {
+  it('shows only the single Continue campaign button when the session cannot be resumed', () => {
     render(<SessionCard session={ended} displaySessionNumber={1} onContinue={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'Start new session' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Continue campaign' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Resume session' })).not.toBeInTheDocument();
     // #2326: the one button says what it does.
-    expect(screen.getByText('The story goes on in a new session')).toBeInTheDocument();
+    expect(screen.getByText('The story goes on from the last scene')).toBeInTheDocument();
   });
 
   it('shows Writing chronicle… and still offers Resume while the chronicle is being written', () => {
@@ -75,7 +75,7 @@ describe('SessionCard: Start new session and Resume session (#1669)', () => {
     expect(screen.queryByRole('button', { name: /Read Chronicle/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Generate Chronicle/ })).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Resume session' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Start new session' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Continue campaign' })).toBeInTheDocument();
   });
 
   it('resumes a session while its chronicle is still being written', () => {

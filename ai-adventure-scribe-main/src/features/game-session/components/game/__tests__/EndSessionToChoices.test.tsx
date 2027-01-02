@@ -195,6 +195,7 @@ describe('End session lands on the two choices (#1703)', () => {
     expect(
       await screen.findByRole('heading', { name: 'Choose how to continue' }),
     ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Continue campaign' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Start new session' })).toBeEnabled();
     const resumeButton = screen.getByRole('button', { name: 'Resume session' });
     await waitFor(() => expect(resumeButton).toBeEnabled());
@@ -203,7 +204,7 @@ describe('End session lands on the two choices (#1703)', () => {
     expect(userDataApi.createSession).not.toHaveBeenCalled();
   });
 
-  it('clicking End session from a ?session= URL also lands on the two choices', async () => {
+  it('clicking End session from a ?session= URL also lands on the choices', async () => {
     render(
       <MemoryRouter initialEntries={['/app/game/camp-1?character=hero-1&session=sess-1']}>
         <Routes>
@@ -219,6 +220,7 @@ describe('End session lands on the two choices (#1703)', () => {
     expect(
       await screen.findByRole('heading', { name: 'Choose how to continue' }),
     ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Continue campaign' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Start new session' })).toBeEnabled();
     await waitFor(() =>
       expect(screen.getByRole('button', { name: 'Resume session' })).toBeEnabled(),

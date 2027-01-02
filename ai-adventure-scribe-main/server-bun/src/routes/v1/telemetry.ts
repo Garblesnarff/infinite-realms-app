@@ -35,6 +35,7 @@ import { requireAuth } from '../../middleware/auth.js';
 const ALLOWED_CLIENT_FAILURE_KINDS = [
   'lore_injection_failed',
   'scene_state_fetch_failed',
+  'story_before_fetch_failed',
   'combat_intent_failed',
   'stale_client_detected',
   'malformed_ws_frame',

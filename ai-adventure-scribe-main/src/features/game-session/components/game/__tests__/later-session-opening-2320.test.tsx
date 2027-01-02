@@ -79,6 +79,7 @@ vi.mock('@/services/user-data-api', () => ({
     getCampaign: async () => ({ id: 'camp-1', name: 'Lantern', user_id: 'user-1' }),
     getCharacter: async () => ({ id: 'hero-1', name: 'Mira', level: 2 }),
     getSession: async () => ({ id: 'session-2', status: 'active' }),
+    getStoryBefore: async () => ({ scene: null, recap: RECAP, lines: [] }),
     listSessions: async () => [],
     listMemories: async () => [],
     fetchSessionFallenState: async () => null,

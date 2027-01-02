@@ -62,7 +62,7 @@ Full historical detail: [the 2026-08-04 systems audit](audits/SYSTEMS-AUDIT-2026
 
 ### Still pre-v2 or not verified by this sweep
 
-1. Ledger rows are still session/name keyed; the playthrough/entity/event re-key, world clock, and full event-sourced model remain target architecture.
+1. Ledger rows are still session/name keyed; the playthrough/entity/event re-key, world clock, and full event-sourced model remain target architecture. Until Phase 1, the next session of a story gets one copy of the current facts and the story clocks when it is made (#2336, `services/session/next-session.ts`). So the last session of a pair holds the whole current state, and the Phase 1 backfill must not count the copies as separate facts.
 2. The structured `state_updates` module remains deliberately unwired, and the client XML memory/world-update path remains live. `pendingDmFacts` is still a separate tactical buffer.
 3. The server-side turn transaction gateway, bounded server prompt, episode/arc compression hierarchy, and correction UI remain future phases.
 4. This repository-only sweep did not verify whether the current migration has been applied to any production database or what code is deployed outside `origin/main`.

@@ -36,6 +36,13 @@ export type NarrationSegment = {
 /**
  * Game context for AI interactions
  */
+export interface ContinuedStory {
+  /** The short text of the last scene. */
+  scene?: string;
+  /** The last player and DM lines. */
+  lastLines?: string;
+}
+
 export interface GameContext {
   campaignId: string;
   characterId: string;
@@ -52,6 +59,11 @@ export interface GameContext {
    * block so the DM opens with continuity instead of starting blind.
    */
   previousSessionRecap?: string;
+  /**
+   * #2336: set for the opening of a later session of the same story. The opening then goes on from
+   * the end of the last session, in place of the campaign's first location.
+   */
+  continuedStory?: ContinuedStory;
   /**
    * #2450: the session's current scene description (game_sessions.current_scene_description).
    * Rendered as a short <current_scene> block in the DM prompt so the model
