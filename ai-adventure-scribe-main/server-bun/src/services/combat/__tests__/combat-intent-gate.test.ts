@@ -49,6 +49,15 @@ describe('detectDeclaredAttack', () => {
     info.mockClear();
   });
 
+  it.each(['I smite the goblin and attack the orc', 'I smite the goblin. I strike the orc.'])(
+    'keeps Smite on its own target: %s',
+    (input) => {
+      const attack = detectDeclaredAttack(input, [{ name: 'Goblin' }, { name: 'Orc' }]);
+      expect(attack?.actorName).toBe('Orc');
+      expect(attack?.smite).toBeUndefined();
+    },
+  );
+
   it('matches a short target token to the full narrative-ledger actor name', () => {
     expect(detectDeclaredAttack('i punch Darkwater', actors)).toEqual({
       verb: 'punch',

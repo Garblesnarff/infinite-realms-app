@@ -163,6 +163,12 @@ const enterBody = t.Object({
       // client forwards the pending's declaredAttack verbatim; declare the field so
       // the stated weapon is part of the wire contract, not unspecified-field tolerance.
       weaponStated: t.Optional(t.Boolean()),
+      smite: t.Optional(
+        t.Object({
+          slotLevel: t.Optional(t.Integer({ minimum: 1, maximum: 9 })),
+          highest: t.Optional(t.Boolean()),
+        }),
+      ),
       weaponName: t.Optional(t.String({ minLength: 1, maxLength: 200 })),
       spellId: t.Optional(t.String({ minLength: 1, maxLength: 200 })),
       spellName: t.Optional(t.String({ minLength: 1, maxLength: 200 })),

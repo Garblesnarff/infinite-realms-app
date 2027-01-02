@@ -15,6 +15,7 @@ import {
   remainingSpellSlots,
 } from './data-access.js';
 import { resolveParticipantArmorClass } from './participant-armor-class.js';
+import { spellSlotLedger } from './resource-ledger.js';
 import { loadActiveTacticalMap } from './tactical-map-store.js';
 import {
   isUnarmedAttackVerb,
@@ -83,6 +84,7 @@ export interface CombatEntryFirstAction {
     spell_id: string | null;
     slot_level: number | null;
     movement_feet: number;
+    divine_smite_slot_level?: number;
     x?: number;
     y?: number;
   };
@@ -598,6 +600,26 @@ export async function deriveCombatEntryFirstAction(
     attackerConditions: await deps.getActiveConditionNames(playerParticipant.id),
     targetConditions: await deps.getActiveConditionNames(targetParticipant.id),
   });
+  // The menu checks reach before movement. This opening attack already has a
+  // path into melee, so offer the Paladin's slots for the projected strike.
+  const smite = params.declaredAttack.smite;
+  const smiteSlots =
+    smite &&
+    source === 'weapon' &&
+    !grounded.weapon.ranged &&
+    profile.className?.toLowerCase().includes('paladin') &&
+    playerParticipant.characterId
+      ? [
+          ...(await spellSlotLedger(playerParticipant.characterId, {
+            characterClass: profile.className,
+            characterLevel: profile.level,
+          })),
+        ]
+          .filter(([, count]) => count > 0)
+          .map(([level]) => level)
+          .sort((a, b) => a - b)
+      : [];
+  const slot = smite?.slotLevel ?? smiteSlots.at(smite?.highest ? -1 : 0);
   const purpose = `${grounded.weapon.name} attack against ${targetLabel}`;
   return {
     type: 'attack',
@@ -619,6 +641,7 @@ export async function deriveCombatEntryFirstAction(
       weapon_id: source === 'unarmed' ? UNARMED_STRIKE.id : (grounded.weaponId ?? null),
       spell_id: null,
       slot_level: null,
+      ...(slot && smiteSlots.includes(slot) ? { divine_smite_slot_level: slot } : {}),
       movement_feet: 0,
     },
     roll_request: {
