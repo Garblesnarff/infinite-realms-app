@@ -23,7 +23,7 @@ import {
   synthesizeSceneSpec,
 } from './combat/combat-entry-gate.js';
 import { nameUnresolvedCombatants } from './combat/combat-entry-unnamed-hostile.js';
-import { settleDeclaredAttack } from './combat/declared-attack-target.js';
+import { saysFullName, settleDeclaredAttack } from './combat/declared-attack-target.js';
 import { expandDerivedCombatants } from './combat/encounter-sizing.js';
 import {
   actorKeyOf,
@@ -34,6 +34,11 @@ import { sanitizeSceneSpec as defaultSanitizeSceneSpec } from './combat/scene-sp
 import { isSelfHarmAct } from '../../../shared/lethal-action-detector';
 import { isUnresolvedNpcName } from '../../../shared/unresolved-creature-name';
 import { logger } from '../lib/logger.js';
+import {
+  detectDeclaredAttack,
+  type CombatIntentActor,
+  type DeclaredAttack,
+} from './combat/combat-intent-gate.js';
 
 import type { CampaignMonsterIndex } from './combat/campaign-monster-index.js';
 import type {
@@ -42,7 +47,6 @@ import type {
   CombatEntryPlayer,
   CombatEntryResponse,
 } from './combat/combat-entry-gate.js';
-import type { CombatIntentActor, DeclaredAttack } from './combat/combat-intent-gate.js';
 import type { EncounterContext } from './combat/encounter-sizing.js';
 import type { LLMResponse } from './llm-provider-service.js';
 import type { PlaceFightRecipe } from './story-map/story-map-service.js';
@@ -717,6 +721,18 @@ export async function applyCombatEntryGate(params: {
           text: JSON.stringify({ ...rest, combat_transition: 'none' }),
         };
       }
+    }
+  }
+
+  // #2261: the reply can introduce the named foe for the first time. Re-read the
+  // player's words against the surviving combatants before saving the handoff.
+  // A new face cannot resolve an earlier pronoun.
+  if (!pending.declaredAttack && params.playerInput) {
+    const opening = detectDeclaredAttack(params.playerInput, pending.combatants, {
+      antecedent: null,
+    });
+    if (opening && saysFullName(params.playerInput, opening.actorName)) {
+      pending = { ...pending, declaredAttack: opening };
     }
   }
 

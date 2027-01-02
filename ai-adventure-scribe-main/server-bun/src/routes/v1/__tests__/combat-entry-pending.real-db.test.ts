@@ -21,6 +21,7 @@ import {
   dmReplyRecords,
   campaigns,
   characterStats,
+  characterSpellSlots,
   characters,
   combatEncounters,
   combatParticipants,
@@ -238,9 +239,9 @@ describeWithDb('pending combat entry seats, dedupes, and is polled (#913)', () =
     return JSON.parse(body.text) as Record<string, unknown>;
   };
 
-  const active = async (): Promise<Record<string, unknown>> => {
+  const active = async (targetSession = sessionId): Promise<Record<string, unknown>> => {
     const response = await app!.handle(
-      new Request(`http://localhost/v1/combat/sessions/${sessionId}/active`, {
+      new Request(`http://localhost/v1/combat/sessions/${targetSession}/active`, {
         headers: { authorization: 'Bearer test' },
       }),
     );
@@ -1025,6 +1026,153 @@ describeWithDb('pending combat entry seats, dedupes, and is polled (#913)', () =
     );
   const startWith = (name: string): string =>
     JSON.stringify({ ...JSON.parse(dmText()), combatants: [{ name, count: 1 }] });
+
+  test.each([
+    ['I smite the goblin with my sword', { attackSource: 'weapon', weaponName: 'sword' }],
+    ['I cast Magic Missile at the goblin', { attackSource: 'spell', spellId: 'magic-missile' }],
+  ] as const)(
+    '#2261 carries the opening action into the saved fight: %s',
+    async (input, expected) => {
+      const openingSession = crypto.randomUUID();
+      await database.insert(gameSessions).values({
+        id: openingSession,
+        campaignId,
+        characterId,
+        sessionNumber: 3,
+        status: 'active',
+      });
+      const caster = expected.attackSource === 'spell';
+      const hero = eq(characters.id, characterId);
+      await database
+        .update(characters)
+        .set({
+          class: caster ? 'Wizard' : 'Paladin',
+          level: 5,
+          preparedSpells: caster ? 'magic-missile' : null,
+          knownSpells: caster ? 'magic-missile' : null,
+        })
+        .where(hero);
+      try {
+        const reply = await generateWithDmReply(
+          crypto.randomUUID(),
+          openingSession,
+          input,
+          startWith('Goblin'),
+        );
+        const declaration = { declaredAttack: { actorName: 'Goblin', ...expected } };
+        expect(reply.combat_entry_pending).toMatchObject(declaration);
+        expect((await active(openingSession)).combatEntryPending).toMatchObject(declaration);
+        const sword = and(
+          eq(characterEquipment.characterId, characterId),
+          eq(characterEquipment.itemName, 'Longsword'),
+        );
+        if (!caster) await database.update(characterEquipment).set({ equipped: true }).where(sword);
+        const { status, payload } = await enter(openingSession, 20);
+        expect(status).toBe(201);
+        const { encounter, first_action: first } = payload as {
+          encounter: { id: string };
+          first_action: {
+            combat_action: {
+              actor_id: string;
+              target_ids: string[];
+              weapon_id: string;
+              spell_id: string;
+              slot_level: number;
+              divine_smite_slot_level?: number;
+            };
+          };
+        };
+        if (caster) {
+          expect(first).toMatchObject({ type: 'spell', spellId: 'magic-missile', slotLevel: 1 });
+        }
+        const action = first.combat_action;
+        if (!caster) expect(action.divine_smite_slot_level).toBe(1);
+        const response = await app!.handle(
+          new Request(`http://localhost/v1/combat/${encounter.id}/intent`, {
+            method: 'POST',
+            headers: { authorization: 'Bearer test', 'content-type': 'application/json' },
+            body: JSON.stringify({
+              source: 'dm',
+              origin: 'typed',
+              dmStartedAt: Date.now(),
+              intent: caster
+                ? {
+                    type: 'spell',
+                    actorId: action.actor_id,
+                    targetIds: action.target_ids,
+                    spellId: action.spell_id,
+                    spellName: 'Magic Missile',
+                    slotLevel: action.slot_level,
+                    actionId: crypto.randomUUID(),
+                  }
+                : {
+                    type: 'attack',
+                    actorId: action.actor_id,
+                    targetId: action.target_ids[0],
+                    weaponId: action.weapon_id,
+                    actionId: crypto.randomUUID(),
+                    d20: 19,
+                    divineSmiteSlotLevel: action.divine_smite_slot_level,
+                  },
+            }),
+          }),
+        );
+        const committed = await response.json();
+        expect(response.status).toBe(200);
+        if (!caster) expect(committed.result.divineSmiteDamage).toBeGreaterThan(0);
+        const [foe] = await database
+          .select()
+          .from(combatParticipantStatus)
+          .where(eq(combatParticipantStatus.participantId, action.target_ids[0]));
+        expect(foe.currentHp).toBeLessThan(foe.maxHp);
+        const [slot] = await database
+          .select()
+          .from(characterSpellSlots)
+          .where(
+            and(
+              eq(characterSpellSlots.characterId, characterId),
+              eq(characterSpellSlots.spellLevel, 1),
+            ),
+          );
+        expect(slot.usedSlots).toBe(1);
+      } finally {
+        await database.delete(gameSessions).where(eq(gameSessions.id, openingSession));
+        await database
+          .delete(characterSpellSlots)
+          .where(eq(characterSpellSlots.characterId, characterId));
+        await database
+          .update(characterEquipment)
+          .set({ equipped: false })
+          .where(
+            and(
+              eq(characterEquipment.characterId, characterId),
+              eq(characterEquipment.itemName, 'Longsword'),
+            ),
+          );
+        await database
+          .update(characters)
+          .set({ class: 'Fighter', level: 1, preparedSpells: null, knownSpells: null })
+          .where(hero);
+      }
+    },
+  );
+
+  test.each([
+    'I smite the orc with my sword',
+    'I smite him with my sword',
+    'I save my smite for the goblin',
+    'I do not smite the goblin',
+    'I tell the goblin to surrender',
+  ])('#2261 does not invent an opening attack: %s', async (input) => {
+    const reply = await generateWithDmReply(
+      crypto.randomUUID(),
+      sessionId,
+      input,
+      startWith('Goblin'),
+    );
+    expect(reply.combat_entry_pending).toBeDefined();
+    expect(reply.combat_entry_pending).not.toHaveProperty('declaredAttack');
+  });
 
   test.each([
     ['Dutch Pellam', 'Dutch Pellam'],

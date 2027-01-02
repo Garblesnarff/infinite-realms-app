@@ -5,6 +5,7 @@ import {
   looksLikeCombatIntent,
 } from '../../../../shared/combat-intent-prefilter';
 import { FLEE_DECLARATION_SOURCE } from '../../../../shared/player-exit-wording';
+import { readTypedAttackRider } from '../../../../shared/typed-attack-rider';
 import {
   getSpellByName,
   isPlayerCombatCurseSpell,
@@ -39,6 +40,7 @@ export interface DeclaredAttack {
    * A missing weapon on "I attack" uses the default equipped weapon.
    */
   weaponStated?: boolean;
+  smite?: { slotLevel?: number; highest?: boolean };
   spellId?: string;
   spellName?: string;
 }
@@ -48,6 +50,7 @@ export { COMBAT_INTENT_VERBS, looksLikeCombatIntent };
 const IGNORABLE_ACTOR_WORDS = new Set(['a', 'an', 'at', 'in', 'on', 'the', 'to']);
 
 const DIRECT_ATTACK_VERBS = [
+  'smite',
   'grab',
   'smash',
   'crack',
@@ -767,7 +770,19 @@ export function detectDeclaredAttack(
         actors.find((actor) => actor.name.trim() === match.actorName) ?? previousApproachTarget;
       continue;
     }
-    if (match) declaredAttack = match;
+    if (match) {
+      // A later attack can replace this one. Never carry a Smite to a different foe.
+      if (match.attackSource === 'weapon' && /\bsmite\b/i.test(clause)) {
+        const rider = readTypedAttackRider(clause);
+        if (
+          rider?.kind === 'divine_smite' &&
+          readTypedAttackRider(playerInput)?.kind === 'divine_smite'
+        ) {
+          match.smite = { slotLevel: rider.slotLevel, highest: rider.highest };
+        }
+      }
+      declaredAttack = match;
+    }
   }
   if (!declaredAttack && idiom) {
     // The idiom is dropped only when nothing else in the message can be an attack (#39).
