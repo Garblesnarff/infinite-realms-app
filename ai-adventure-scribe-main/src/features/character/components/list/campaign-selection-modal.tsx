@@ -22,6 +22,10 @@ import {
   sessionStartGameTarget,
 } from '@/features/session-start/session-start-decision';
 import {
+  otherActiveAdventures,
+  sharedHeroWarning,
+} from '@/features/session-start/two-adventures-warning';
+import {
   existingCampaignId,
   useIsFreePlan,
   useSessionsForFreeRule,
@@ -69,6 +73,11 @@ const CampaignSelectionModal: React.FC<CampaignSelectionModalProps> = ({
 
   // #2314: a Free player reads what Legend gives here, before he chooses a campaign.
   const [refused, setRefused] = React.useState(false);
+  // #2328: warn before starting a second running adventure with the same hero.
+  const [pendingSecondAdventure, setPendingSecondAdventure] = React.useState<{
+    campaignId: string;
+    otherName: string | null;
+  } | null>(null);
   const isFree = useIsFreePlan();
   const { rows: heroSessions, isLoading: heroSessionsLoading } = useSessionsForFreeRule(
     { characterId },
@@ -106,34 +115,7 @@ const CampaignSelectionModal: React.FC<CampaignSelectionModalProps> = ({
    * read fails closed with a toast and no create: creating blind would
    * strand the unread playthrough behind a fresh session 1.
    */
-  const handleStartSession = async (campaignId: string): Promise<void> => {
-    let decision;
-    try {
-      decision = await loadPairSessionStart({ campaignId, characterId });
-    } catch (error) {
-      logger.error('Error finding existing sessions:', error);
-      toast({
-        title: 'Error',
-        description: 'Could not find your saved playthrough. Try again.',
-        variant: 'destructive',
-      });
-      return;
-    }
-    const target = sessionStartGameTarget({ campaignId, characterId, decision });
-    if (target) {
-      navigate(target);
-      return;
-    }
-
-    // #2326: a shipped adventure starts from its own page, with this hero chosen: it says his level
-    // and opens the first scene. On Free a hero starts his own adventure from here, as before.
-    const chosen = campaigns?.find((campaign) => campaign.id === campaignId);
-    const slug = chosen && !isFree ? await starterSlugOfCopy(chosen) : null;
-    if (slug) {
-      navigate(adventureWithHeroHref(slug, characterId));
-      return;
-    }
-
+  const createAndOpen = async (campaignId: string): Promise<void> => {
     try {
       logger.info('Starting session with character:', characterId);
 
@@ -165,6 +147,57 @@ const CampaignSelectionModal: React.FC<CampaignSelectionModalProps> = ({
     }
   };
 
+  const handleStartSession = async (campaignId: string): Promise<void> => {
+    let decision;
+    try {
+      decision = await loadPairSessionStart({ campaignId, characterId });
+    } catch (error) {
+      logger.error('Error finding existing sessions:', error);
+      toast({
+        title: 'Error',
+        description: 'Could not find your saved playthrough. Try again.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    const target = sessionStartGameTarget({ campaignId, characterId, decision });
+    if (target) {
+      navigate(target);
+      return;
+    }
+
+    // #2326: a shipped adventure starts from its own page, with this hero chosen: it says his level
+    // and opens the first scene. On Free a hero starts his own adventure from here, as before.
+    const chosen = campaigns?.find((campaign) => campaign.id === campaignId);
+    const slug = chosen && !isFree ? await starterSlugOfCopy(chosen) : null;
+    if (slug) {
+      navigate(adventureWithHeroHref(slug, characterId));
+      return;
+    }
+
+    // #2328: warn before starting a second running adventure with the same hero.
+    try {
+      const active = await userDataApi.listSessions({
+        characterId,
+        status: 'active',
+        limit: 20,
+      });
+      const others = otherActiveAdventures(active, campaignId);
+      if (others.length > 0) {
+        const otherName =
+          allCampaigns?.find((c) => c.id === others[0].campaign_id)?.name ??
+          others[0].campaign_name ??
+          null;
+        setPendingSecondAdventure({ campaignId, otherName });
+        return;
+      }
+    } catch (error) {
+      logger.warn('Could not check active sessions for two-adventure warning:', error);
+    }
+
+    await createAndOpen(campaignId);
+  };
+
   return (
     <Dialog open={isOpen} onOpenChange={onClose}>
       <DialogContent className="max-w-lg w-full max-h-[80vh] p-6 rounded-lg shadow-lg bg-card overflow-y-auto">
@@ -184,6 +217,34 @@ const CampaignSelectionModal: React.FC<CampaignSelectionModalProps> = ({
           ) : (
             <div className="flex flex-col gap-3 max-h-[60vh] overflow-y-auto">
               {refused && <KeepHeroLegendNotice />}
+              {pendingSecondAdventure && (
+                <div
+                  data-testid="two-adventures-warning"
+                  className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-sm space-y-2"
+                >
+                  <p>{sharedHeroWarning('This hero', pendingSecondAdventure.otherName)}</p>
+                  <div className="flex gap-2">
+                    <button
+                      type="button"
+                      className="rounded bg-infinite-gold px-3 py-1.5 font-semibold text-infinite-dark"
+                      onClick={() => {
+                        const targetId = pendingSecondAdventure.campaignId;
+                        setPendingSecondAdventure(null);
+                        void createAndOpen(targetId);
+                      }}
+                    >
+                      Start anyway
+                    </button>
+                    <button
+                      type="button"
+                      className="rounded border border-border px-3 py-1.5"
+                      onClick={() => setPendingSecondAdventure(null)}
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </div>
+              )}
               {open.map((campaign) => (
                 <CampaignCard key={campaign.id} campaign={campaign} onSelect={handleStartSession} />
               ))}

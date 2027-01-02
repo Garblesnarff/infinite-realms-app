@@ -233,6 +233,32 @@ describe('an own hero on the page of a shipped adventure (#2326)', () => {
     expect(screen.queryByText(/What comes with/)).toBeNull();
   });
 
+  it('warns before starting a second running adventure and does not claim the hero starts rested (#2328)', async () => {
+    gear.mockResolvedValue([] as never);
+    campaigns.mockResolvedValue([{ id: 'other-camp', name: 'The Sunken Keep' }] as never);
+    sessions.mockImplementation(async (params?: { characterId?: string; status?: string }) => {
+      if (params?.characterId === 'mara' && params?.status === 'active') {
+        return [
+          session({
+            id: 's-other',
+            campaign_id: 'other-camp',
+            character_id: 'mara',
+            status: 'active',
+          }),
+        ] as never;
+      }
+      return [] as never;
+    });
+
+    open('?hero=mara');
+    expect(await screen.findByTestId('two-adventures-warning')).toHaveTextContent(
+      'Mara is already in The Sunken Keep. Wounds, spent spells, and death count in both adventures, and starting this one will not heal Mara.',
+    );
+    expect(screen.queryByText(/starts rested/i)).toBeNull();
+    // Still lets the player start the second adventure.
+    expect(await button('Play as Mara')).toBeEnabled();
+  });
+
   it.each([
     ['running', session({}), 'Continue as Torven', '&session=s1'],
     [
