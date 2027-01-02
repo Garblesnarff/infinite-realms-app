@@ -30,9 +30,13 @@ import {
   combatParticipantStatus,
   combatParticipants,
   gameSessions,
+  dialogueHistory,
 } from '../../../../db/schema/index';
 import { setRngSeed } from '../../lib/rng.js';
 
+const { CombatEncounterService } = await importWithRealDb(
+  () => import('../combat/combat-encounter-service.js'),
+);
 const { CombatHPService } = await importWithRealDb(() => import('../combat-hp-service.js'));
 const { CombatInitiativeService } = await importWithRealDb(
   () => import('../combat-initiative-service.js'),
@@ -275,6 +279,37 @@ describeWithDb('When Rage ends and what it resists (#1654)', () => {
 
     expect(await isRaging(encounterId, barbarianId)).toBe(false);
     expect(turn.engineLines).toEqual(["The Barbarian's rage ends."]);
+  });
+
+  it('writes the Rage end to the story and removes its status after an idle turn', async () => {
+    await resetFight();
+    await claimRage(encounterId, barbarianId);
+    const actionId = crypto.randomUUID();
+    const result = (await executeCombatIntent(
+      encounterId,
+      { type: 'end_turn', actorId: barbarianId, actionId },
+      userId,
+      'player',
+      undefined,
+      'action_bar',
+    )) as { engineRows: Array<{ text: string }> };
+    expect(result.engineRows.map((row) => row.text).join(' ')).toContain(
+      "The Barbarian's rage ends.",
+    );
+    const rows = await db
+      .select()
+      .from(dialogueHistory)
+      .where(eq(dialogueHistory.sessionId, sessionId));
+    expect(rows.some((row) => row.message.includes("The Barbarian's rage ends."))).toBe(true);
+    const state = await CombatEncounterService.getCombatState(encounterId, userId);
+    expect(
+      (
+        state.participants.find((participant) => participant.id === barbarianId) as
+          | { raging?: boolean }
+          | undefined
+      )?.raging,
+    ).not.toBe(true);
+    expect(await isRaging(encounterId, barbarianId)).toBe(false);
   });
 
   it('a turn that ends after an attack on a hostile creature keeps Rage; the next idle turn ends it', async () => {
