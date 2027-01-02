@@ -94,6 +94,7 @@ describeWithDb('session new-campaign join rest (#1239 item 2)', () => {
   let campaignC = '';
   let campaignD = '';
   let campaignE = '';
+  let campaignF = '';
   let heroId = '';
   let dyingHeroId = '';
   let deadHeroId = '';
@@ -126,6 +127,10 @@ describeWithDb('session new-campaign join rest (#1239 item 2)', () => {
     [{ id: campaignE }] = await db
       .insert(campaigns)
       .values({ userId, name: testId('camp-e') })
+      .returning({ id: campaigns.id });
+    [{ id: campaignF }] = await db
+      .insert(campaigns)
+      .values({ userId, name: testId('camp-f') })
       .returning({ id: campaigns.id });
 
     [{ id: heroId }] = await db
@@ -265,7 +270,7 @@ describeWithDb('session new-campaign join rest (#1239 item 2)', () => {
     await drop(() =>
       db.delete(classFeaturesLibrary).where(eq(classFeaturesLibrary.id, libraryFeatureId)),
     );
-    for (const campaignId of [campaignA, campaignB, campaignC, campaignD, campaignE]) {
+    for (const campaignId of [campaignA, campaignB, campaignC, campaignD, campaignE, campaignF]) {
       await drop(() => db.delete(campaigns).where(eq(campaigns.id, campaignId)));
     }
     await closeRealDb();
@@ -382,7 +387,13 @@ describeWithDb('session new-campaign join rest (#1239 item 2)', () => {
     expect((await restEventsFor(heroId)).length).toBe(1);
   });
 
-  it('a new campaign for the same hero rests again (pair-scoped, not hero-scoped)', async () => {
+  it('starting a second running adventure while the first is still active does NOT heal (#2328)', async () => {
+    // heroId currently has an active session in campaignA at 20/28 HP. Spend a spell slot too.
+    await realDb()
+      .update(characterSpellSlots)
+      .set({ usedSlots: 2 })
+      .where(eq(characterSpellSlots.characterId, heroId));
+
     const res = await createSession({
       campaign_id: campaignB,
       character_id: heroId,
@@ -391,7 +402,32 @@ describeWithDb('session new-campaign join rest (#1239 item 2)', () => {
     });
     expect(res.status).toBe(201);
 
+    // Must NOT heal HP or restore spent spell slots while campaignA is still active.
+    expect(await currentHp(heroId)).toBe(20);
+    const [slots] = await realDb()
+      .select()
+      .from(characterSpellSlots)
+      .where(eq(characterSpellSlots.characterId, heroId));
+    expect(slots.usedSlots).toBe(2);
+    expect((await restEventsFor(heroId)).length).toBe(1);
+  });
+
+  it('a new campaign for the same hero rests again once all prior adventures have ended (#1239)', async () => {
+    await endSessions(heroId);
+    const res = await createSession({
+      campaign_id: campaignF,
+      character_id: heroId,
+      session_number: 1,
+      status: 'active',
+    });
+    expect(res.status).toBe(201);
+
     expect(await currentHp(heroId)).toBe(28);
+    const [slots] = await realDb()
+      .select()
+      .from(characterSpellSlots)
+      .where(eq(characterSpellSlots.characterId, heroId));
+    expect(slots.usedSlots).toBe(0);
     expect((await restEventsFor(heroId)).length).toBe(2);
   });
 

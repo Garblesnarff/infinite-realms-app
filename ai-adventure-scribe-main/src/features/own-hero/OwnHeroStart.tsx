@@ -20,6 +20,10 @@ import {
   sessionStartGameTarget,
 } from '@/features/session-start/session-start-decision';
 import {
+  otherActiveAdventures,
+  sharedHeroWarning,
+} from '@/features/session-start/two-adventures-warning';
+import {
   existingCampaignId,
   useIsFreePlan,
 } from '@/features/session-start/use-free-hero-adventures';
@@ -89,20 +93,6 @@ export const OwnHeroStart: React.FC<{ starter: StarterCampaign }> = ({ starter }
     [askedHeroId],
   );
 
-  if (!roster.isFetchedAfterMount || campaignsLoading || sessionsLoading) {
-    return <p role="status">Loading your heroes…</p>;
-  }
-  if (roster.isError) {
-    return (
-      <div role="alert">
-        <p>We could not load your heroes.</p>
-        <button type="button" className="min-h-11 underline" onClick={() => void roster.refetch()}>
-          Try again
-        </button>
-      </div>
-    );
-  }
-
   const all = roster.data ?? [];
   const sessionsOf = (hero: Hero): SessionListApiRow[] =>
     sessions?.filter((session) => session.character_id === hero.id) ?? [];
@@ -139,10 +129,46 @@ export const OwnHeroStart: React.FC<{ starter: StarterCampaign }> = ({ starter }
     else if (isLocked(asked)) askedReason = `${asked.name} needs Legend to come here.`;
   }
   const chosen = askedReason ? undefined : (open.find((hero) => hero.id === chosenId) ?? open[0]);
+
+  // #2328: check whether the chosen hero already has an active session in another adventure
+  // so we can warn before starting and not claim they start rested.
+  const { data: activeHeroSessions } = useQuery({
+    queryKey: ['character', chosen?.id, 'active-sessions'],
+    queryFn: async () =>
+      (await userDataApi.listSessions({
+        characterId: chosen?.id ?? '',
+        status: 'active',
+        limit: 20,
+      })) as SessionListApiRow[],
+    enabled: Boolean(user?.id && chosen?.id),
+    refetchOnMount: 'always',
+  });
+
+  if (!roster.isFetchedAfterMount || campaignsLoading || sessionsLoading) {
+    return <p role="status">Loading your heroes…</p>;
+  }
+  if (roster.isError) {
+    return (
+      <div role="alert">
+        <p>We could not load your heroes.</p>
+        <button type="button" className="min-h-11 underline" onClick={() => void roster.refetch()}>
+          Try again
+        </button>
+      </div>
+    );
+  }
+
   const allFallen = heroes.length === 0 && all.length > 0;
 
   const played = chosen ? sessionsOf(chosen) : [];
   const decision = decidePairSessionStart(played, starter.id);
+  const otherActive = chosen ? otherActiveAdventures(activeHeroSessions, campaignId) : [];
+  const inOtherAdventure = decision.kind === 'create' && otherActive.length > 0;
+  const otherAdventureName = inOtherAdventure
+    ? (campaigns?.find((campaign) => campaign.id === otherActive[0].campaign_id)?.name ??
+      otherActive[0].campaign_name ??
+      null)
+    : null;
   const finished =
     decision.kind === 'continue' &&
     played.some((session) =>
@@ -240,9 +266,21 @@ export const OwnHeroStart: React.FC<{ starter: StarterCampaign }> = ({ starter }
                 <HeroBrings
                   key={chosen.id}
                   hero={chosen}
-                  startsRested={played.length === 0 && (sessions !== undefined || !campaignId)}
+                  startsRested={
+                    !inOtherAdventure &&
+                    played.length === 0 &&
+                    (sessions !== undefined || !campaignId)
+                  }
                   levelRange={advice ? null : starter.levelRange}
                 />
+              )}
+              {inOtherAdventure && (
+                <p
+                  data-testid="two-adventures-warning"
+                  className="mt-2 rounded border border-amber-700/40 bg-amber-950/15 px-3 py-2 text-sm font-medium"
+                >
+                  {sharedHeroWarning(chosen.name, otherAdventureName)}
+                </p>
               )}
               {advice && <p className="mt-2 font-semibold">{advice}</p>}
               {failed && (

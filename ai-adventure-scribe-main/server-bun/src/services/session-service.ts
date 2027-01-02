@@ -552,8 +552,41 @@ export class SessionService {
       isFirstSessionForPair = rows.length === 1;
     }
 
+    let hasActiveOtherAdventure = false;
     if (
       isFirstSessionForPair &&
+      (data.status || 'active') === 'active' &&
+      data.campaignId &&
+      data.characterId
+    ) {
+      // #2328: one hero may be in two running adventures, but starting the second
+      // must not heal them (no free long rest for the first adventure).
+      const otherActive = await db
+        .select({ one: sql`1` })
+        .from(gameSessions)
+        .where(
+          and(
+            eq(gameSessions.characterId, data.characterId),
+            ne(gameSessions.id, session.id),
+            eq(gameSessions.status, 'active'),
+            getOwnershipCondition(userId),
+          ),
+        )
+        .limit(1);
+      hasActiveOtherAdventure = otherActive.length > 0;
+      if (hasActiveOtherAdventure) {
+        logger.info({
+          msg: 'NEW_CAMPAIGN_JOIN_REST_SKIPPED_OTHER_ACTIVE_ADVENTURE',
+          characterId: data.characterId,
+          campaignId: data.campaignId,
+          sessionId: session.id,
+        });
+      }
+    }
+
+    if (
+      isFirstSessionForPair &&
+      !hasActiveOtherAdventure &&
       (data.status || 'active') === 'active' &&
       data.campaignId &&
       data.characterId

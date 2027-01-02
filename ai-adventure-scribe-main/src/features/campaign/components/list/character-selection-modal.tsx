@@ -21,6 +21,10 @@ import {
 } from '@/features/campaign/hooks/use-character-selection';
 import { storyHeroName } from '@/features/campaign/running-stories';
 import {
+  otherActiveAdventures,
+  sharedHeroWarning,
+} from '@/features/session-start/two-adventures-warning';
+import {
   existingCampaignId,
   useIsFreePlan,
   useSessionsForFreeRule,
@@ -29,6 +33,7 @@ import { ContinueOrStartOverDialog } from '@/pages/ContinueOrStartOverDialog';
 import { SAVED_GAME_DIALOG } from '@/pages/saved-game-dialog';
 import { relativeLastPlayed } from '@/pages/saved-playthroughs';
 import { SavedPlaythroughList } from '@/pages/SavedPlaythroughList';
+import { userDataApi } from '@/services/user-data-api';
 import { isFallenCharacter } from '@/utils/character/vital-state';
 
 interface CharacterSelectionModalProps {
@@ -102,6 +107,33 @@ const CharacterSelectionModal: React.FC<CharacterSelectionModalProps> = ({
       },
       campaignId,
     );
+
+  const [pendingSecondAdventure, setPendingSecondAdventure] = React.useState<{
+    character: Character;
+    otherName: string | null;
+  } | null>(null);
+
+  const handleSelectAccountCharacter = async (character: Character): Promise<void> => {
+    try {
+      const active = await userDataApi.listSessions({
+        characterId: character.id,
+        status: 'active',
+        limit: 20,
+      });
+      const others = otherActiveAdventures(active, campaignId);
+      if (others.length > 0) {
+        const otherName =
+          allCampaigns?.find((c) => c.id === others[0].campaign_id)?.name ??
+          others[0].campaign_name ??
+          null;
+        setPendingSecondAdventure({ character, otherName });
+        return;
+      }
+    } catch {
+      // Fall through and let the server decide.
+    }
+    void startGameWithCharacter(character);
+  };
 
   // Templates successfully loaded on a starter campaign. (A failed or empty
   // template load keeps the #2193 failure state.) Typed as T[] | undefined
@@ -226,12 +258,46 @@ const CharacterSelectionModal: React.FC<CharacterSelectionModalProps> = ({
                     <KeepHeroLegendNotice />
                   </div>
                 )}
+                {pendingSecondAdventure && (
+                  <div
+                    data-testid="two-adventures-warning"
+                    className="mb-4 rounded border border-amber-500/40 bg-amber-500/10 p-3 text-sm space-y-2"
+                  >
+                    <p>
+                      {sharedHeroWarning(
+                        pendingSecondAdventure.character.name,
+                        pendingSecondAdventure.otherName,
+                      )}
+                    </p>
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => {
+                          const targetChar = pendingSecondAdventure.character;
+                          setPendingSecondAdventure(null);
+                          void startGameWithCharacter(targetChar);
+                        }}
+                      >
+                        Start anyway
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setPendingSecondAdventure(null)}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </div>
+                )}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {accountCharacters.map((character) => (
                     <PlayableCharacterCard
                       key={character.id}
                       character={character}
-                      onSelect={startGameWithCharacter}
+                      onSelect={(c) => void handleSelectAccountCharacter(c)}
                       getModifier={getModifier}
                       actionLabel="Use here"
                       locked={isLocked(character)}
