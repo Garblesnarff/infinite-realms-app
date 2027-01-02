@@ -227,13 +227,12 @@ async function postImage(token: string): Promise<Response> {
   );
 }
 
-async function postVoice(token: string): Promise<Response> {
+async function postVoice(token: string, text = 'Hello there.'): Promise<Response> {
   return (voiceApp as unknown as Handler).handle(
     new Request('http://localhost/v1/ai-proxy/voice/voice-quota-test', {
       method: 'POST',
       headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
-      // 12 characters: one voice unit (ceil(12 / 100)).
-      body: JSON.stringify({ text: 'Hello there.' }),
+      body: JSON.stringify({ text }),
     }),
   );
 }
@@ -411,12 +410,52 @@ describeWithDb('fix #2676: media calls and quota today (real routes, real ai_usa
     }
   });
 
-  test('fix #2676: a successful voice call still charges one unit (contrast, pro plan)', async () => {
+  test('fix #2676: a successful voice call charges exact character length (contrast, pro plan, #2328)', async () => {
     const user = userFor('pro');
 
     const ok = await postVoice(user);
     expect(ok.status).toBe(200);
-    expect(await chargedUnits(user, 'voice')).toBe(1);
+    expect(await chargedUnits(user, 'voice')).toBe('Hello there.'.length);
+  });
+
+  test('fix #2328: short dialogue pieces on the real TTS route count exact characters, not 100 per piece', async () => {
+    const user = userFor('pro');
+    const dialoguePieces = [
+      'Three,',
+      'he whispered.',
+      '"Hold fast!"',
+      'A door creaked.',
+      '"Who goes there?"',
+      'Silence answered.',
+      'The lantern swung.',
+      '"Stay behind me."',
+      'Footsteps echoed down the hall.',
+      '"Did you hear that?"',
+      'She drew her dagger and waited.',
+      'Nothing moved in the dark.',
+    ];
+    const realChars = dialoguePieces.reduce((sum, piece) => sum + piece.length, 0);
+    const oldFloorChars = dialoguePieces.reduce(
+      (sum, piece) => sum + Math.ceil(piece.length / 100) * 100,
+      0,
+    );
+    expect(oldFloorChars).toBe(1_200);
+    expect(realChars).toBeLessThan(oldFloorChars);
+
+    for (const piece of dialoguePieces) {
+      const res = await postVoice(user, piece);
+      expect(res.status).toBe(200);
+    }
+
+    expect(await chargedUnits(user, 'voice')).toBe(realChars);
+    const status = await AIUsageService.getQuotaStatus({
+      userId: user,
+      plan: 'pro',
+      type: 'voice',
+    });
+    expect(status.usage).toBe(realChars);
+    expect(status.remaining).toBe(54_000 - realChars);
+    expect(status.remainingCharacters).toBe(54_000 - realChars);
   });
 });
 
@@ -503,7 +542,7 @@ describeWithDb(
       await consume(userId, 'pro', 'llm');
       await consume(userId, 'pro', 'llm');
       await consume(userId, 'pro', 'image');
-      // 250 characters of premium narration, charged as ceil(250/100) units.
+      // 250 characters of premium narration, charged as 250 characters (#2328).
       expect((await consume(userId, 'pro', 'voice', voiceQuotaUnits(250))).allowed).toBe(true);
 
       const all = await AIUsageService.getAllQuotaStatuses({ userId, plan: 'pro' });
@@ -520,11 +559,11 @@ describeWithDb(
         remaining: 1,
         resetAt: expect.any(String),
       });
-      // Voice displays in characters: stored units × VOICE_CHARS_PER_UNIT.
+      // Voice displays in exact characters (#2328).
       expect(all.quotas.voice).toEqual({
         limit: 54_000,
-        usage: 300,
-        remaining: 53_700,
+        usage: 250,
+        remaining: 53_750,
         resetAt: expect.any(String),
       });
     });
@@ -550,10 +589,10 @@ describeWithDb(
     });
 
     // was ai-usage-voice-quota.test.ts
-    test('sets pro and enterprise caps in units: pro 54,000 and enterprise 6,000,000 characters/month (#58)', async () => {
+    test('sets pro and enterprise caps in characters: pro 54,000 and enterprise 6,000,000 characters/month (#58, #2328)', async () => {
       const cases = [
-        { plan: 'pro', limit: 540 },
-        { plan: 'enterprise', limit: 60000 },
+        { plan: 'pro', limit: 54_000 },
+        { plan: 'enterprise', limit: 6_000_000 },
       ];
 
       for (const { plan, limit } of cases) {
@@ -578,18 +617,18 @@ describeWithDb(
 
     // #128 sets the tester voice cap too (6,000 units = 600,000 characters a
     // month, the old 200/day × 30); the pro/enterprise cases above never pinned it.
-    test('sets the tester voice cap in units: 6,000 units = 600,000 characters/month (#128)', async () => {
+    test('sets the tester voice cap in characters: 600,000 characters/month (#128, #2328)', async () => {
       const within = await AIUsageService.checkQuotaAndConsume({
         userId: capUser('tester-voice-within'),
         plan: 'tester',
         type: 'voice',
-        units: 6000,
+        units: 600_000,
       });
       const over = await AIUsageService.checkQuotaAndConsume({
         userId: capUser('tester-voice-over'),
         plan: 'tester',
         type: 'voice',
-        units: 6001,
+        units: 600_001,
       });
 
       expect(within.allowed).toBe(true);
@@ -601,7 +640,7 @@ describeWithDb(
         plan: 'tester',
         type: 'voice',
       });
-      expect(status.limits.monthly.voice).toBe(6000);
+      expect(status.limits.monthly.voice).toBe(600_000);
       expect(status.remainingCharacters).toBe(600_000);
     });
 
@@ -623,11 +662,11 @@ describeWithDb(
       const insertUsage = async (userId: string, periodStart: string): Promise<void> => {
         await database.execute(sql`
           INSERT INTO ai_usage (org_id, user_id, plan, type, units, period_start)
-          VALUES (NULL, ${userId}, 'pro', 'voice', 540, ${periodStart})
+          VALUES (NULL, ${userId}, 'pro', 'voice', 54000, ${periodStart})
         `);
       };
 
-      // Last month this user spent the entire pro voice month (540 units),
+      // Last month this user spent the entire pro voice month (54,000 characters),
       // once as a daily-shaped row and once as a monthly-shaped row.
       const resetUser = capUser('pro-voice-reset');
       await insertUsage(resetUser, lastMonthMid);
@@ -642,7 +681,7 @@ describeWithDb(
           type: 'voice',
         });
         expect(status.usage).toBe(0);
-        expect(status.remaining).toBe(540);
+        expect(status.remaining).toBe(54_000);
         expect(status.remainingCharacters).toBe(54_000);
         expect(new Date(status.resetAt).getUTCDate()).toBe(1);
         expect(Date.parse(status.resetAt)).toBeGreaterThan(Date.now());
@@ -650,7 +689,7 @@ describeWithDb(
 
       const first = await consume(resetUser, 'pro', 'voice', voiceQuotaUnits(100));
       expect(first.allowed).toBe(true);
-      expect(first.remaining).toBe(539);
+      expect(first.remaining).toBe(53_900);
 
       // The reset is the period filter, not a deletion: last month's row is
       // still there, next to the row the consume above just wrote.
@@ -741,7 +780,7 @@ describeWithDb(
           type: 'voice',
         });
         expect(january.usage).toBe(0);
-        expect(january.remaining).toBe(540);
+        expect(january.remaining).toBe(54_000);
         // …and February was never touched.
         setSystemTime(Date.UTC(2026, 1, 1, 0, 30, 0));
         const february = await AIUsageService.getQuotaStatus({
@@ -750,7 +789,7 @@ describeWithDb(
           type: 'voice',
         });
         expect(february.usage).toBe(0);
-        expect(february.remaining).toBe(540);
+        expect(february.remaining).toBe(54_000);
 
         // Contrast: without the pinned key the refund and the charge detail
         // both land in the new period — the default computes the key fresh.
@@ -790,7 +829,7 @@ describeWithDb(
           type: 'voice',
         });
         expect(unpinnedJanuary.usage).toBe(1);
-        expect(unpinnedJanuary.remaining).toBe(539);
+        expect(unpinnedJanuary.remaining).toBe(53_999);
         setSystemTime(Date.UTC(2026, 1, 1, 0, 30, 0));
         const unpinnedFebruary = await AIUsageService.getQuotaStatus({
           userId: unpinned,
@@ -798,36 +837,35 @@ describeWithDb(
           type: 'voice',
         });
         expect(unpinnedFebruary.usage).toBe(-1);
-        expect(unpinnedFebruary.remaining).toBe(541);
+        expect(unpinnedFebruary.remaining).toBe(54_001);
       } finally {
         setSystemTime();
       }
     });
 
-    test('lets a pro user at 53,900 characters send a 100-character line, then refuses at 54,000 (#58)', async () => {
+    test('lets a pro user at 53,900 characters send a 100-character line, then refuses at 54,000 (#58, #2328)', async () => {
       const userId = capUser('pro-chars-boundary');
       const spend = (characters: number) =>
         consume(userId, 'pro', 'voice', voiceQuotaUnits(characters));
 
-      // 53,900 characters in one call costs ceil(539) = 539 units: one short of the month.
+      // 53,900 characters in one call costs 53,900 units: 100 short of the month.
       const almost = await spend(53_900);
       expect(almost.allowed).toBe(true);
-      expect(almost.remaining).toBe(1);
+      expect(almost.remaining).toBe(100);
 
       const last = await spend(100);
       expect(last.allowed).toBe(true);
       expect(last.remaining).toBe(0);
 
-      const refused = await spend(100);
+      const refused = await spend(1);
       expect(refused.allowed).toBe(false);
     });
 
-    test('reports remaining voice in characters', async () => {
+    test('reports remaining voice in exact characters (#2328)', async () => {
       const userId = capUser('pro-chars-display');
       await consume(userId, 'pro', 'voice', voiceQuotaUnits(1_950));
-      // 1,950 characters in one call costs ceil(19.5) = 20 units of the month.
       const spent = await AIUsageService.getQuotaStatus({ userId, plan: 'pro', type: 'voice' });
-      expect(spent.remainingCharacters).toBe(52_000);
+      expect(spent.remainingCharacters).toBe(52_050);
 
       const fresh = await AIUsageService.getQuotaStatus({
         userId: capUser('pro-chars-display-fresh'),
@@ -844,9 +882,9 @@ describeWithDb(
         type: 'voice',
       });
       expect(status.remainingCharacters).toBe(53_500);
-      expect(status.usage).toBe(5);
-      expect(status.remaining).toBe(535);
-      expect(status.limits.monthly.voice).toBe(540);
+      expect(status.usage).toBe(500);
+      expect(status.remaining).toBe(53_500);
+      expect(status.limits.monthly.voice).toBe(54_000);
 
       const image = await AIUsageService.getQuotaStatus({
         userId: partial,

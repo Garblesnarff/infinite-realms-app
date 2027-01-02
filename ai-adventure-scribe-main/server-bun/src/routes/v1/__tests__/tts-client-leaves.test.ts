@@ -21,7 +21,7 @@ mock.module('../../../lib/user-plan.js', () => ({ resolveUserPlanStrict: async (
 mock.module('../../../services/ai-usage-service.js', () => ({
   AIUsageService: {},
   elevenLabsCharacterCostUsd: (characters: number) => (characters * 0.05) / 1000,
-  voiceQuotaUnits: (characters: number) => Math.ceil(characters / 100),
+  voiceQuotaUnits: (characters: number) => Math.max(0, Math.floor(characters)),
 }));
 
 const { createRequestPipelineApp } = await import('../../../http-pipeline.js');
@@ -88,7 +88,7 @@ const app = createRequestPipelineApp()
       providerId: 'elevenlabs',
       usageService: {
         assertUsageStoreAvailable: async () => {},
-        getQuotaStatus: async () => ({ remaining: 540 - unitsUsed }),
+        getQuotaStatus: async () => ({ remaining: 54_000 - unitsUsed }),
         checkQuotaAndConsume: async ({ units = 1 }: { units?: number }) => {
           await sleep(reserveDelayMs);
           unitsUsed += units;
@@ -144,7 +144,7 @@ describe('the client leaves during a premium voice call (#1941)', () => {
     expect(await response).toBe('AbortError');
     await until(() => callsCutOff === 1);
     await until(() => rows.length === 1);
-    expect(unitsUsed).toBe(3);
+    expect(unitsUsed).toBe(220);
     expect(refunds).toBe(0);
     expect(rows[0]).toMatchObject({ inputTokens: 220, costUsd: 0.011, periodStart: '2026-01-01' });
   });
@@ -217,7 +217,7 @@ describe('the client leaves during a premium voice call (#1941)', () => {
     client.abort();
 
     await until(() => callsCutOff === 1);
-    expect(unitsUsed).toBe(3);
+    expect(unitsUsed).toBe(220);
     expect(refunds).toBe(0);
     expect(rows).toHaveLength(1);
   });
@@ -228,7 +228,7 @@ describe('the client leaves during a premium voice call (#1941)', () => {
 
     expect(response.status).toBe(200);
     expect(await response.text()).toBe('audio-bytes');
-    expect(unitsUsed).toBe(3);
+    expect(unitsUsed).toBe(220);
     expect(refunds).toBe(0);
     expect(rows).toHaveLength(1);
   });

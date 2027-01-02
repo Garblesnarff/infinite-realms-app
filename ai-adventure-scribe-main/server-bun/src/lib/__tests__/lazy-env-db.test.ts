@@ -40,7 +40,7 @@ describe('AIUsageService import with env unset (#2183)', () => {
       false,
     );
     expect(result.stderr).not.toContain('Missing required environment variables');
-    expect(result.stdout).toContain('units=3');
+    expect(result.stdout).toContain('units=250');
     expect(result.stdout).toContain('ERR=Missing required environment variables:');
     for (const name of REQUIRED) expect(result.stdout).toContain(name);
   });
@@ -59,7 +59,7 @@ describe('AIUsageService import with env unset (#2183)', () => {
       true,
     );
     expect(result.code).toBe(0);
-    expect(result.stdout).toContain('units=3');
+    expect(result.stdout).toContain('units=250');
     expect(result.stdout).toContain('port=test-port');
     expect(result.stdout).toContain('unsafe=function');
   });

@@ -31,12 +31,14 @@ const { AIUsageService, VOICE_CHARS_PER_UNIT, voiceQuotaUnits } =
   await import('../ai-usage-service.js');
 
 describe('voice quota character units', () => {
-  it('charges ceil(characters / 100) units', () => {
-    expect(VOICE_CHARS_PER_UNIT).toBe(100);
+  it('charges exact character length (1 unit per character, #2328)', () => {
+    expect(VOICE_CHARS_PER_UNIT).toBe(1);
+    expect(voiceQuotaUnits(0)).toBe(0);
     expect(voiceQuotaUnits(1)).toBe(1);
-    expect(voiceQuotaUnits(100)).toBe(1);
-    expect(voiceQuotaUnits(101)).toBe(2);
-    expect(voiceQuotaUnits(2500)).toBe(25);
+    expect(voiceQuotaUnits(6)).toBe(6);
+    expect(voiceQuotaUnits(100)).toBe(100);
+    expect(voiceQuotaUnits(101)).toBe(101);
+    expect(voiceQuotaUnits(2500)).toBe(2500);
   });
 
   // was "keeps free voice at 0 after the rebase onto #2178" (the cap part moved to the real-DB
@@ -54,31 +56,31 @@ describe('voice quota character units', () => {
 
   // The limits and reset below come from config, so the DB being down does
   // not matter: getQuotaStatus falls back to the memory counter (used 0).
-  it('caps Legend (pro) voice at 540 units = 54,000 characters a month (#58)', async () => {
+  it('caps Legend (pro) voice at 54,000 characters a month (#58, #2328)', async () => {
     const status = await AIUsageService.getQuotaStatus({
       userId: 'pro-voice-monthly',
       plan: 'pro',
       type: 'voice',
     });
-    expect(status.limits.monthly.voice).toBe(540);
-    expect(status.remaining).toBe(540);
+    expect(status.limits.monthly.voice).toBe(54_000);
+    expect(status.remaining).toBe(54_000);
     expect(status.remainingCharacters).toBe(54_000);
   });
 
-  it('caps tester and enterprise voice monthly at their daily caps × 30 (#58)', async () => {
+  it('caps tester and enterprise voice monthly at their character ceilings (#58, #2328)', async () => {
     const tester = await AIUsageService.getQuotaStatus({
       userId: 'tester-voice-monthly',
       plan: 'tester',
       type: 'voice',
     });
-    expect(tester.limits.monthly.voice).toBe(6000);
+    expect(tester.limits.monthly.voice).toBe(600_000);
     expect(tester.remainingCharacters).toBe(600_000);
     const enterprise = await AIUsageService.getQuotaStatus({
       userId: 'enterprise-voice-monthly',
       plan: 'enterprise',
       type: 'voice',
     });
-    expect(enterprise.limits.monthly.voice).toBe(60000);
+    expect(enterprise.limits.monthly.voice).toBe(6_000_000);
     expect(enterprise.remainingCharacters).toBe(6_000_000);
   });
 

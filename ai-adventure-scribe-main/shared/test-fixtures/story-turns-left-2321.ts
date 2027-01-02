@@ -9,7 +9,7 @@ const DAILY = {
   pro: { llm: 40, llm_system: 1000, image: 2 },
   tester: { llm: 500, llm_system: 5000, image: 50 },
 } as const;
-const VOICE_UNITS = { free: 0, pro: 540, tester: 6000 } as const;
+const VOICE_CHARS = { free: 0, pro: 54_000, tester: 600_000 } as const;
 
 export type QuotaFixturePlan = keyof typeof DAILY;
 
@@ -31,14 +31,14 @@ export function quotaStatusBody(
   });
   return {
     plan,
-    limits: { daily: DAILY[plan], monthly: { voice: VOICE_UNITS[plan] } },
+    limits: { daily: DAILY[plan], monthly: { voice: VOICE_CHARS[plan] } },
     usage,
     remaining,
     resetAt: resets.daily,
     quotas: {
       llm: { limit: DAILY[plan].llm, usage, remaining, resetAt: resets.daily },
       image: unused(DAILY[plan].image, resets.daily),
-      voice: unused(VOICE_UNITS[plan] * 100, resets.monthly),
+      voice: unused(VOICE_CHARS[plan], resets.monthly),
     },
   };
 }
