@@ -70,4 +70,31 @@ describe('AccountPlanCard (#2415)', () => {
     );
     expect(screen.getByRole('button', { name: 'Update your card' })).toBeEnabled();
   });
+
+  it('shows the Free state with Update your card when past_due grace has expired (day 22, #2312)', () => {
+    render(
+      <AccountPlanCard
+        isPro={false}
+        subscription={{
+          plan: 'free',
+          status: 'past_due',
+          subscriptionId: 'sub_past_due_old',
+          stripeCustomerId: 'cus_123',
+        }}
+        loading={false}
+        upgradePriceLabel="$15/month"
+        onUpgrade={vi.fn()}
+        onManageSubscription={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('Free Tier')).toBeInTheDocument();
+    expect(screen.getByText('Legend is not active now.')).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        'Your last payment did not go through. Update your card. Legend comes back when the payment goes through.',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Update your card' })).toBeEnabled();
+  });
 });

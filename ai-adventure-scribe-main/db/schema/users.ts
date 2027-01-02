@@ -32,6 +32,7 @@ export const users = pgTable(
     stripeCustomerId: text('stripe_customer_id'),
     stripeSubscriptionId: text('stripe_subscription_id'),
     subscriptionStatus: text('subscription_status'), // active, past_due, canceled, none
+    subscriptionPeriodStart: timestamp('subscription_period_start', { withTimezone: true, mode: 'date' }),
 
     // Timestamps
     createdAt: timestamp('created_at', { withTimezone: true, mode: 'date' }).defaultNow().notNull(),

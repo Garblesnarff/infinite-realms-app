@@ -8,6 +8,7 @@
 
 import { sql } from './db.js';
 import { logger } from './logger.js';
+import { resolveEffectivePlan } from './past-due-grace.js';
 import { UserPlanCache } from './user-plan-cache.js';
 
 /**
@@ -27,10 +28,23 @@ export async function resolveUserPlanStrict(userId: string): Promise<string> {
   // while this query is in flight bumps it, and the write below no-ops so
   // the old plan cannot be cached again (#1831).
   const generation = UserPlanCache.readGeneration(userId);
-  const rows = await sql`SELECT plan FROM users WHERE id = ${userId} LIMIT 1`;
+  const rows = await sql`
+    SELECT plan, subscription_status, subscription_period_start
+    FROM users WHERE id = ${userId} LIMIT 1
+  `;
   if (rows?.[0]?.plan) {
-    const plan = String(rows[0].plan).toLowerCase();
-    UserPlanCache.setIfCurrent(userId, plan, generation);
+    const status = rows[0].subscription_status
+      ? String(rows[0].subscription_status).toLowerCase()
+      : null;
+    const plan = resolveEffectivePlan(
+      String(rows[0].plan),
+      status,
+      rows[0].subscription_period_start as Date | string | null | undefined,
+    );
+    // Do not cache past_due rows so the 21-day grace cutoff tracks the server clock live (#2312).
+    if (status !== 'past_due') {
+      UserPlanCache.setIfCurrent(userId, plan, generation);
+    }
     return plan;
   }
   return 'free';

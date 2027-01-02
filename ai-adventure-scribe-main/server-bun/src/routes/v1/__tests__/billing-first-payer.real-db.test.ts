@@ -25,6 +25,7 @@ type Sub = {
   customer: string;
   status: string;
   items: { data: { price: { id: string } }[] };
+  current_period_start?: number;
   cancel_at?: number | null;
   ended_at?: number | null;
   latest_invoice?: { payment_intent: { status: string } | null } | null;
@@ -236,6 +237,7 @@ function subscribe(customer: string, status: string, extra: Partial<Sub> = {}): 
     id: `sub_${testId('s')}`,
     customer,
     status,
+    current_period_start: Math.floor(Date.now() / 1000),
     items: { data: [{ price: { id: PRICE_ID } }] },
     ...extra,
   };
@@ -504,6 +506,70 @@ describeWithDb('billing before the first stranger pays (#2312)', () => {
       sub: null,
       status: 'canceled',
     });
+  });
+
+  test('item 8: a past_due subscription keeps Legend at day 20 and reads as free at day 22 (#2312)', async () => {
+    const { resolveUserPlanStrict } = await import('../../../lib/user-plan.js');
+    const DAY_SEC = 24 * 60 * 60;
+    const nowSec = Math.floor(Date.now() / 1000);
+
+    // Day 20 from current_period_start -> still within 21-day grace (keeps Legend).
+    const day20User = await addUser();
+    const day20Sub = subscribe(day20User.cus, 'past_due', {
+      current_period_start: nowSec - 20 * DAY_SEC,
+    });
+    await deliver('customer.subscription.updated', day20Sub);
+    expect(await row(day20User.id)).toEqual({
+      plan: 'pro',
+      cus: day20User.cus,
+      sub: day20Sub.id,
+      status: 'past_due',
+    });
+    expect(await resolveUserPlanStrict(day20User.id)).toBe('pro');
+    const day20Res = await pipeline!.handle(
+      new Request('http://localhost/v1/billing/subscription', {
+        headers: { 'x-test-user': day20User.id },
+      }),
+    );
+    expect(day20Res.status).toBe(200);
+    expect(await day20Res.json()).toMatchObject({
+      plan: 'pro',
+      status: 'past_due',
+      subscriptionId: day20Sub.id,
+    });
+
+    // Day 22 with NO further webhook (Stripe left subscription past_due after retries ended):
+    // server clock still drops effective plan to free while status remains past_due.
+    const day22Start = new Date((nowSec - 22 * DAY_SEC) * 1000);
+    await sql`
+      UPDATE users SET subscription_period_start = ${day22Start} WHERE id = ${day20User.id}
+    `;
+    expect(await resolveUserPlanStrict(day20User.id)).toBe('free');
+    const day22NoWebhookRes = await pipeline!.handle(
+      new Request('http://localhost/v1/billing/subscription', {
+        headers: { 'x-test-user': day20User.id },
+      }),
+    );
+    expect(day22NoWebhookRes.status).toBe(200);
+    expect(await day22NoWebhookRes.json()).toMatchObject({
+      plan: 'free',
+      status: 'past_due',
+      subscriptionId: day20Sub.id,
+    });
+
+    // Day 22 when a webhook arrives -> writes plan = 'free' directly with status = 'past_due'.
+    const day22User = await addUser();
+    const day22Sub = subscribe(day22User.cus, 'past_due', {
+      current_period_start: nowSec - 22 * DAY_SEC,
+    });
+    await deliver('customer.subscription.updated', day22Sub);
+    expect(await row(day22User.id)).toEqual({
+      plan: 'free',
+      cus: day22User.cus,
+      sub: day22Sub.id,
+      status: 'past_due',
+    });
+    expect(await resolveUserPlanStrict(day22User.id)).toBe('free');
   });
 
   test('item 8: Stripe is not reachable: the plan stays as it is, and the retry is asked for', async () => {

@@ -621,7 +621,7 @@ describe('billing webhook API boundary', () => {
       const response = await billingRoutes.handle(webhookRequest());
 
       expect(response.status).toBe(200);
-      expect(lastUpdateValues()).toEqual(['pro', 'active', 'user_1', 'sub_1']);
+      expect(lastUpdateValues()).toEqual(['pro', 'active', null, 'user_1', 'sub_1']);
       expect(UserPlanCache.get('user_1')).toBeNull();
     });
 
@@ -634,7 +634,7 @@ describe('billing webhook API boundary', () => {
       await billingRoutes.handle(webhookRequest());
 
       expect(userUpdates()).toHaveLength(1);
-      expect(lastUpdateValues()).toEqual(['free', 'canceled', 'user_1', 'sub_1']);
+      expect(lastUpdateValues()).toEqual(['free', 'canceled', null, 'user_1', 'sub_1']);
       expect(UserPlanCache.get('user_1')).toBeNull();
       expect(warnings.some((w) => w.msg === 'DISPUTE_WON_SUBSCRIPTION_INACTIVE')).toBe(true);
     });
@@ -658,7 +658,7 @@ describe('billing webhook API boundary', () => {
 
       await billingRoutes.handle(webhookRequest());
 
-      expect(lastUpdateValues()).toEqual(['pro', 'active', 'user_1', 'sub_1']);
+      expect(lastUpdateValues()).toEqual(['pro', 'active', null, 'user_1', 'sub_1']);
     });
 
     it('closed won: does not touch a user who is not marked disputed (out-of-order or replay)', async () => {
@@ -679,7 +679,7 @@ describe('billing webhook API boundary', () => {
       await billingRoutes.handle(webhookRequest());
 
       expect(userUpdates()).toHaveLength(1);
-      expect(lastUpdateValues()).toEqual(['free', 'active', 'user_1', 'sub_1']);
+      expect(lastUpdateValues()).toEqual(['free', 'active', null, 'user_1', 'sub_1']);
       expect(UserPlanCache.get('user_1')).toBeNull();
       expect(warnings.some((w) => w.msg === 'DISPUTE_WON_UNKNOWN_PRICE')).toBe(true);
     });
@@ -730,7 +730,7 @@ describe('billing webhook API boundary', () => {
       expect(response.status).toBe(200);
       expect(userUpdates()).toHaveLength(1);
       expect(userUpdates()[0]).not.toContain("plan = 'pro'");
-      expect(lastUpdateValues()).toEqual(['pro', 'cus_1', 'sub_1', 'active', 'user_1', '7']);
+      expect(lastUpdateValues()).toEqual(['pro', 'cus_1', 'sub_1', 'active', null, 'user_1', '7']);
     });
 
     it('writes enterprise when the purchased price is the enterprise price', async () => {
@@ -741,7 +741,15 @@ describe('billing webhook API boundary', () => {
 
       expect(response.status).toBe(200);
       expect(userUpdates()).toHaveLength(1);
-      expect(lastUpdateValues()).toEqual(['enterprise', 'cus_1', 'sub_1', 'active', 'user_1', '7']);
+      expect(lastUpdateValues()).toEqual([
+        'enterprise',
+        'cus_1',
+        'sub_1',
+        'active',
+        null,
+        'user_1',
+        '7',
+      ]);
     });
 
     it('reversed order: subscription.updated before checkout still ends on enterprise', async () => {
@@ -758,7 +766,15 @@ describe('billing webhook API boundary', () => {
 
       expect(completed.status).toBe(200);
       expect(userUpdates()).toHaveLength(2);
-      expect(lastUpdateValues()).toEqual(['enterprise', 'cus_1', 'sub_1', 'active', 'user_1', '7']);
+      expect(lastUpdateValues()).toEqual([
+        'enterprise',
+        'cus_1',
+        'sub_1',
+        'active',
+        null,
+        'user_1',
+        '7',
+      ]);
     });
 
     it('warns and writes free when the purchased price is not a configured plan price', async () => {
@@ -767,7 +783,7 @@ describe('billing webhook API boundary', () => {
       const response = await billingRoutes.handle(webhookRequest());
 
       expect(response.status).toBe(200);
-      expect(lastUpdateValues()).toEqual(['free', 'cus_1', 'sub_1', 'active', 'user_1', '7']);
+      expect(lastUpdateValues()).toEqual(['free', 'cus_1', 'sub_1', 'active', null, 'user_1', '7']);
       expect(warnings.some((w) => w.msg === 'STRIPE_CHECKOUT_UNKNOWN_PRICE')).toBe(true);
     });
   });

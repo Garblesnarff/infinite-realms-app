@@ -276,6 +276,7 @@ const wire = (sub: Sub): object => ({
   id: sub.id,
   customer: sub.customer,
   status: sub.status,
+  current_period_start: Math.floor(Date.now() / 1000),
   items: { data: [{ price: { id: PRICE_ID } }] },
   latest_invoice: { payment_intent: { status: 'requires_payment_method' } },
 });
