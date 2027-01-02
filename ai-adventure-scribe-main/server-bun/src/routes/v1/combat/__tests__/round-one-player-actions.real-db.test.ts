@@ -10,6 +10,7 @@ import {
   combatEncounters,
   combatParticipants,
   gameSessions,
+  dialogueHistory,
 } from '../../../../../../db/schema/index';
 import {
   closeRealDb,
@@ -33,6 +34,9 @@ const { createRequestPipelineApp } = await importWithRealDb(
   () => import('../../../../http-pipeline.js'),
 );
 const { intentRoutes } = await importWithRealDb(() => import('../intents.js'));
+const { claimRage } = await importWithRealDb(
+  () => import('../../../../services/combat/combat-turn-flags.js'),
+);
 const { CombatEncounterService } = await importWithRealDb(
   () => import('../../../../services/combat/combat-encounter-service.js'),
 );
@@ -154,5 +158,40 @@ describeWithDb('round 1: the player wins initiative and is offered actions (#604
     expect(legal.actorId).toBe(playerParticipantId);
     const types = (legal.actions ?? []).map((action) => action.type);
     expect(types).toEqual(expect.arrayContaining(['attack', 'dash', 'end_turn']));
+  });
+  test('the end-turn route persists an ended Rage once and clears the status', async () => {
+    await claimRage(encounterId, playerParticipantId);
+    const actionId = crypto.randomUUID();
+    const request = () =>
+      app!.handle(
+        new Request(`http://localhost/v1/combat/${encounterId}/intent`, {
+          method: 'POST',
+          headers: { authorization: `Bearer ${userId}`, 'content-type': 'application/json' },
+          body: JSON.stringify({
+            intent: { type: 'end_turn', actorId: playerParticipantId, actionId },
+            source: 'player',
+          }),
+        }),
+      );
+    const first = await request();
+    expect(first.status).toBe(200);
+    const reply = await first.json();
+    expect(reply.result.engineRows.map((row: { text: string }) => row.text).join(' ')).toContain(
+      "The Veteran's rage ends.",
+    );
+    expect((await request()).status).toBe(200);
+    const rows = await db
+      .select()
+      .from(dialogueHistory)
+      .where(eq(dialogueHistory.sessionId, sessionId));
+    expect(rows.filter((row) => row.message.includes("The Veteran's rage ends."))).toHaveLength(1);
+    const state = await CombatEncounterService.getCombatState(encounterId, userId);
+    expect(
+      (
+        state.participants.find((participant) => participant.id === playerParticipantId) as
+          | { raging?: boolean }
+          | undefined
+      )?.raging,
+    ).not.toBe(true);
   });
 });

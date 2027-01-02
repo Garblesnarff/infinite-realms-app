@@ -44,12 +44,15 @@ export function buildNpcEngineMessage(
   const lines = parts.map((part) => part.line);
   if (intent.type === 'death_save' && intent.d20 === undefined)
     lines.unshift(DEATH_SAVE_ENGINE_ROLLED_LINE);
-  const value = result as { engineLine?: string; endedReason?: string };
+  const value = result as { engineLine?: string; engineLines?: string[]; endedReason?: string };
   if (intent.type === 'check' && value.engineLine) lines.push(`⚙️ Engine: ${value.engineLine}`);
   const endLine = formatCombatEndLine(value.endedReason);
   if (endLine) lines.push(endLine);
   const actor = facingName(undefined, intent.actorId, roster);
   if (!lines.length) lines.push(`⚙️ Engine: ${actor} ended their turn.`);
+  if (intent.type === 'end_turn') {
+    for (const line of value.engineLines ?? []) lines.push(`⚙️ Engine: ${line}`);
+  }
   const cards = parts.map((part) => part.card);
   // A player's own keyed End turn is stored by the same writer; it is still the player's row.
   const source =
