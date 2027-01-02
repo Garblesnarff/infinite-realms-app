@@ -73,6 +73,17 @@ describe('LaunchPage', () => {
     expect(container.textContent).not.toMatch(/\d+\+ adventurers/);
   });
 
+  it('uses honest memory and voice copy in the hero (#2393)', () => {
+    const { container } = renderPage();
+    expect(container.textContent).toContain('The DM remembers your story.');
+    expect(container.textContent).toContain(
+      'Listen to the story, with a voice for each character on Legend. No scheduling. No cancellations. Just play.',
+    );
+    expect(container.textContent).not.toMatch(/perfect memory/i);
+    expect(container.textContent).not.toMatch(/professional voice acting/i);
+    expect(container.textContent).not.toMatch(/infinite patience/i);
+  });
+
   it('points the refund FAQ answer at /terms', () => {
     const { container } = renderPricing();
     const link = container.querySelector('a[href="/terms"][class*="d5b070"]');

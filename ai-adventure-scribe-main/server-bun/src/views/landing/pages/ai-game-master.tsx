@@ -337,7 +337,7 @@ export function AIGameMasterPage({ site, faqItems }: AIGameMasterPageProps) {
               <ul style={{ listStyle: 'none', padding: 0 }}>
                 {[
                   'Available 24/7 — play anytime you want',
-                  'Perfect memory — never forgets NPCs or plot',
+                  'Remembers your story',
                   'Zero prep time — start playing instantly',
                   'Consistent rules application',
                   'Infinite patience and adaptability',
