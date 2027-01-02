@@ -276,6 +276,7 @@ const wire = (sub: Sub): object => ({
   id: sub.id,
   customer: sub.customer,
   status: sub.status,
+  current_period_start: Math.floor(Date.now() / 1000),
   items: { data: [{ price: { id: PRICE_ID } }] },
   latest_invoice: { payment_intent: { status: 'requires_payment_method' } },
 });
@@ -478,8 +479,9 @@ async function deliverSome(count: number): Promise<void> {
 
 /** What the users row may say, when Stripe has nothing more to tell. */
 function verdict(): { plans: string[]; strict: boolean } {
-  const active = life.subs.filter((sub) => sub.status === 'active');
-  if (active.length === 0) return { plans: ['free'], strict: true };
+  // #2312: active and past_due keep Legend while Stripe retries; unpaid and canceled are free.
+  const paid = life.subs.filter((sub) => sub.status === 'active' || sub.status === 'past_due');
+  if (paid.length === 0) return { plans: ['free'], strict: true };
   const spoiled = life
     .live()
     .filter((sub) => sub.refunded || ['open', 'lost'].includes(sub.dispute));
@@ -555,7 +557,7 @@ async function live(seed: number): Promise<{ strict: boolean }> {
   const row = await readRow();
   const { plans, strict } = verdict();
   expect(plans).toContain(row.plan);
-  if (row.plan === 'pro') expect(subById(row.sub ?? '').status).toBe('active');
+  if (row.plan === 'pro') expect(['active', 'past_due']).toContain(subById(row.sub ?? '').status);
   // The person is not locked out, and does not pay twice.
   const isOpenDispute = row.status === 'disputed' && row.sub !== null;
   life.trace.push(`last click=${await click()}`);

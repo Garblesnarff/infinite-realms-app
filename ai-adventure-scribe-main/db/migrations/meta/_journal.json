@@ -351,6 +351,13 @@
       "when": 1798137219114,
       "tag": "0051_character_level_choices",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1798864153353,
+      "tag": "0052_add_subscription_period_start",
+      "breakpoints": true
     }
   ]
 }

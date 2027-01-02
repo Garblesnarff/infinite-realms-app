@@ -210,7 +210,13 @@ export const AccountPlanCard: React.FC<AccountPlanCardProps> = ({
             </CardDescription>
           </div>
           {isPro && !isTester && subscription?.status && (
-            <span className="px-3 py-1 text-sm rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium">
+            <span
+              className={
+                subscription.status === 'past_due'
+                  ? 'px-3 py-1 text-sm rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 font-medium'
+                  : 'px-3 py-1 text-sm rounded-full bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 font-medium'
+              }
+            >
               {subscriptionStatusLabel(subscription.status)}
             </span>
           )}
@@ -285,6 +291,11 @@ export const AccountPlanCard: React.FC<AccountPlanCardProps> = ({
         ) : (
           <div className="space-y-4">
             {wayOn}
+            {subscription?.status === 'past_due' && (
+              <p role="alert" className="text-amber-300">
+                Your last payment failed; update your card to keep Legend.
+              </p>
+            )}
             <LegendNow quota={quota} />
             {subscription?.cancelAt && (
               <p>
@@ -299,7 +310,11 @@ export const AccountPlanCard: React.FC<AccountPlanCardProps> = ({
               className="flex items-center gap-2"
             >
               <CreditCard className="h-4 w-4" />
-              {loading ? 'Loading...' : 'Manage Subscription'}
+              {loading
+                ? 'Loading...'
+                : subscription?.status === 'past_due'
+                  ? 'Update your card'
+                  : 'Manage Subscription'}
             </Button>
           </div>
         )}

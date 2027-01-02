@@ -254,6 +254,8 @@ build_replay_list() {
         # Creates character_level_choices (#2232) and fills it from characters.origin (20261126) and
         # character_features; pinned after them.
         0051_character_level_choices.sql) echo "20261206_000000	$f"; continue;;
+        # Adds users.subscription_period_start (#2312) for the 21-day past_due grace window.
+        0052_add_subscription_period_start.sql) echo "20270101_000000	$f"; continue;;
         # Deliberate no-op snapshot re-baseline; safe anywhere, pinned last.
         0004_schema_baseline.sql) echo "99999999_999999	$f"; continue;;
       esac

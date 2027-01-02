@@ -25,6 +25,7 @@ type Sub = {
   customer: string;
   status: string;
   items: { data: { price: { id: string } }[] };
+  current_period_start?: number;
   cancel_at?: number | null;
   ended_at?: number | null;
   latest_invoice?: { payment_intent: { status: string } | null } | null;
@@ -236,6 +237,7 @@ function subscribe(customer: string, status: string, extra: Partial<Sub> = {}): 
     id: `sub_${testId('s')}`,
     customer,
     status,
+    current_period_start: Math.floor(Date.now() / 1000),
     items: { data: [{ price: { id: PRICE_ID } }] },
     ...extra,
   };
@@ -445,14 +447,14 @@ describeWithDb('billing before the first stranger pays (#2312)', () => {
     expect(await row(id)).toEqual({ plan: 'pro', cus, sub: sub.id, status: 'active' });
   });
 
-  test('item 8: an old "active" that arrives after the card failed does not give Legend', async () => {
+  test('item 8: an old "active" that arrives after the card failed keeps past_due status (#2312)', async () => {
     const old = subscribe('', 'active');
-    const { id, cus } = await addUser({ sub: old.id, status: 'past_due' });
+    const { id, cus } = await addUser({ plan: 'pro', sub: old.id, status: 'past_due' });
     subscribe(cus, 'past_due', { id: old.id });
 
     await deliver('customer.subscription.updated', { ...old, customer: cus });
 
-    expect(await row(id)).toEqual({ plan: 'free', cus, sub: old.id, status: 'past_due' });
+    expect(await row(id)).toEqual({ plan: 'pro', cus, sub: old.id, status: 'past_due' });
   });
 
   test('item 8: a payment_failed that arrives after the payment leaves "active"', async () => {
@@ -465,7 +467,8 @@ describeWithDb('billing before the first stranger pays (#2312)', () => {
     expect(await row(id)).toEqual({ plan: 'pro', cus, sub: sub.id, status: 'active' });
   });
 
-  test('item 8: a failed renewal stops Legend, the recovered payment gives it back', async () => {
+  test('item 8: a failed renewal keeps Legend while Stripe retries, and loses it when Stripe gives up (#2312)', async () => {
+    // Path A: Stripe retries (past_due -> keeps Legend), then recovers (active).
     const { id, cus } = await addUser();
     const sub = subscribe(cus, 'active');
     await deliver('checkout.session.completed', paidSession(id, sub));
@@ -473,10 +476,100 @@ describeWithDb('billing before the first stranger pays (#2312)', () => {
     const failed = subscribe(cus, 'past_due', { id: sub.id });
     await deliver('invoice.payment_failed', failedInvoice(failed));
     await deliver('customer.subscription.updated', failed);
-    expect(await row(id)).toEqual({ plan: 'free', cus, sub: sub.id, status: 'past_due' });
+    expect(await row(id)).toEqual({ plan: 'pro', cus, sub: sub.id, status: 'past_due' });
 
     await deliver('customer.subscription.updated', subscribe(cus, 'active', { id: sub.id }));
     expect(await row(id)).toEqual({ plan: 'pro', cus, sub: sub.id, status: 'active' });
+
+    // Path B: Stripe gives up via status "unpaid" -> loses Legend.
+    const unpaid = subscribe(cus, 'unpaid', { id: sub.id });
+    await deliver('customer.subscription.updated', unpaid);
+    expect(await row(id)).toEqual({ plan: 'free', cus, sub: sub.id, status: 'unpaid' });
+
+    // Path C: Stripe gives up by canceling the subscription (customer.subscription.deleted) -> loses Legend.
+    const second = await addUser();
+    const sub2 = subscribe(second.cus, 'active');
+    await deliver('checkout.session.completed', paidSession(second.id, sub2));
+    const failed2 = subscribe(second.cus, 'past_due', { id: sub2.id });
+    await deliver('invoice.payment_failed', failedInvoice(failed2));
+    expect(await row(second.id)).toEqual({
+      plan: 'pro',
+      cus: second.cus,
+      sub: sub2.id,
+      status: 'past_due',
+    });
+    const canceled2 = subscribe(second.cus, 'canceled', { id: sub2.id });
+    await deliver('customer.subscription.deleted', canceled2);
+    expect(await row(second.id)).toEqual({
+      plan: 'free',
+      cus: second.cus,
+      sub: null,
+      status: 'canceled',
+    });
+  });
+
+  test('item 8: a past_due subscription keeps Legend at day 20 and reads as free at day 22 (#2312)', async () => {
+    const { resolveUserPlanStrict } = await import('../../../lib/user-plan.js');
+    const DAY_SEC = 24 * 60 * 60;
+    const nowSec = Math.floor(Date.now() / 1000);
+
+    // Day 20 from current_period_start -> still within 21-day grace (keeps Legend).
+    const day20User = await addUser();
+    const day20Sub = subscribe(day20User.cus, 'past_due', {
+      current_period_start: nowSec - 20 * DAY_SEC,
+    });
+    await deliver('customer.subscription.updated', day20Sub);
+    expect(await row(day20User.id)).toEqual({
+      plan: 'pro',
+      cus: day20User.cus,
+      sub: day20Sub.id,
+      status: 'past_due',
+    });
+    expect(await resolveUserPlanStrict(day20User.id)).toBe('pro');
+    const day20Res = await pipeline!.handle(
+      new Request('http://localhost/v1/billing/subscription', {
+        headers: { 'x-test-user': day20User.id },
+      }),
+    );
+    expect(day20Res.status).toBe(200);
+    expect(await day20Res.json()).toMatchObject({
+      plan: 'pro',
+      status: 'past_due',
+      subscriptionId: day20Sub.id,
+    });
+
+    // Day 22 with NO further webhook (Stripe left subscription past_due after retries ended):
+    // server clock still drops effective plan to free while status remains past_due.
+    const day22Start = new Date((nowSec - 22 * DAY_SEC) * 1000);
+    await sql`
+      UPDATE users SET subscription_period_start = ${day22Start} WHERE id = ${day20User.id}
+    `;
+    expect(await resolveUserPlanStrict(day20User.id)).toBe('free');
+    const day22NoWebhookRes = await pipeline!.handle(
+      new Request('http://localhost/v1/billing/subscription', {
+        headers: { 'x-test-user': day20User.id },
+      }),
+    );
+    expect(day22NoWebhookRes.status).toBe(200);
+    expect(await day22NoWebhookRes.json()).toMatchObject({
+      plan: 'free',
+      status: 'past_due',
+      subscriptionId: day20Sub.id,
+    });
+
+    // Day 22 when a webhook arrives -> writes plan = 'free' directly with status = 'past_due'.
+    const day22User = await addUser();
+    const day22Sub = subscribe(day22User.cus, 'past_due', {
+      current_period_start: nowSec - 22 * DAY_SEC,
+    });
+    await deliver('customer.subscription.updated', day22Sub);
+    expect(await row(day22User.id)).toEqual({
+      plan: 'free',
+      cus: day22User.cus,
+      sub: day22Sub.id,
+      status: 'past_due',
+    });
+    expect(await resolveUserPlanStrict(day22User.id)).toBe('free');
   });
 
   test('item 8: Stripe is not reachable: the plan stays as it is, and the retry is asked for', async () => {
@@ -569,8 +662,14 @@ describeWithDb('billing before the first stranger pays (#2312)', () => {
       const reply = await upgrade(id);
 
       expect([status, extra, reply.status, reply.body.code]).toEqual([status, extra, http, code]);
-      // Only an active subscription gives Legend.
-      expect(await row(id)).toEqual({ plan: 'free', cus, sub: stored && sub.id, status: stored });
+      // Active and past_due keep Legend while Stripe retries; unpaid and everything else is free (#2312).
+      const expectedPlan = status === 'past_due' ? 'pro' : 'free';
+      expect(await row(id)).toEqual({
+        plan: expectedPlan,
+        cus,
+        sub: stored && sub.id,
+        status: stored,
+      });
     }
   });
 
